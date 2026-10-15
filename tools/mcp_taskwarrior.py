@@ -551,7 +551,7 @@ def _valider(taches, operations):
 # ---------------------------------------------------------------- execution (copie ou vraie base)
 
 def _journal_vide():
-    return {'crees': [], 'crees_modified': {}, 'modifiees': {}, 'faites': 0}
+    return {'crees': [], 'crees_modified': {}, 'modifiees': {}, 'apres': {}, 'faites': 0}
 
 
 def _executer(taskrc, operations, journal):
@@ -594,6 +594,11 @@ def _fixer_modified(taskrc, journal):
         m['modified'] = taches.get(u, {}).get('modified')
     for u in journal['crees']:
         journal['crees_modified'][u] = taches.get(u, {}).get('modified')
+    # `modified` est a la seconde : le contenu complet sert a voir une retouche faite
+    # dans la meme seconde que l'application.
+    for u in list(journal['modifiees']) + journal['crees']:
+        if u in taches:
+            journal['apres'][u] = _nettoyer(taches[u])
 
 
 def _essai(taskrc, operations):
@@ -846,14 +851,19 @@ def annuler_lot(taskrc, etat, id):
         raise WtmErreur('journal du lot {} illisible : {}'.format(id, exc))
 
     actuelles = {t['uuid']: t for t in wtm._exporter(taskrc)}
+    apres = journal.get('apres', {})
+
+    def contenu_change(u):
+        return u in apres and u in actuelles and _nettoyer(actuelles[u]) != apres[u]
+
     retouchees = []
     for u, m in journal['modifiees'].items():
-        if actuelles.get(u, {}).get('modified') != m.get('modified'):
+        if actuelles.get(u, {}).get('modified') != m.get('modified') or contenu_change(u):
             retouchees.append('{} ({})'.format(m['avant'].get('description'), _court(u)))
     for u in journal['crees']:
         t = actuelles.get(u)
-        if t and t.get('status') != 'deleted' and t.get('modified') != journal[
-                'crees_modified'].get(u):
+        if t and t.get('status') != 'deleted' and (t.get('modified') != journal[
+                'crees_modified'].get(u) or contenu_change(u)):
             retouchees.append('{} ({})'.format(t.get('description'), _court(u)))
     if retouchees:
         raise WtmErreur('annulation refusée, rien n\'a été fait : tâches modifiées depuis '

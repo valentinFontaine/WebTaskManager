@@ -543,3 +543,25 @@ class TestLancement:
         assert 'Error' not in fini.stderr, fini.stderr
         assert fini.returncode == 2
         assert 'WTM_MCP_TASKRC' in fini.stderr
+
+
+class TestRetoucheMemeSeconde:
+    """`modified` est a la seconde : une retouche dans la meme seconde que l'application
+    passait inapercue et l'annulation l'ecrasait (1 echec sur 8, mesure du 2026-10-15).
+    On fabrique ce cas : le journal recoit le `modified` courant de la tache retouchee."""
+
+    def test_retouche_detectee_meme_avec_le_meme_modified(self, base, etat):
+        alpha = par_desc(base, 'Alpha')
+        lot = proposer_et_figer(base, etat, {'op': 'modifier', 'uuid': alpha['uuid'],
+                                             'estTime': '2h'})
+        mcp_tw.appliquer_lot(base, etat, lot)
+        task_brut(base, alpha['uuid'], 'modify', 'estTime:3h')
+        chemin = os.path.join(etat, 'journaux', lot + '.json')
+        with open(chemin, encoding='utf-8') as f:
+            journal = json.load(f)
+        journal['modifiees'][alpha['uuid']]['modified'] = par_desc(base, 'Alpha')['modified']
+        with open(chemin, 'w', encoding='utf-8') as f:
+            json.dump(journal, f, ensure_ascii=False)
+        with pytest.raises(wtm.WtmErreur, match='Alpha'):
+            mcp_tw.annuler_lot(base, etat, lot)
+        assert par_desc(base, 'Alpha')['estTime'] == 'PT3H'
