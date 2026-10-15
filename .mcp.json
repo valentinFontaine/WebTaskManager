@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "taskwarrior": {
+    "taskwarrior-dev": {
       "command": "C:/Users/irpaui/Documents/Projets/perso/WebTaskManager/venv/Scripts/python.exe",
       "args": ["C:/Users/irpaui/Documents/Projets/perso/WebTaskManager/tools/mcp_taskwarrior.py"],
       "env": {
