@@ -1,0 +1,191 @@
+# Objectifs : conception
+
+Statut : conception validée le 2026-12-18, rien d'implémenté.
+Ce document fixe le **pourquoi** et les **décisions**. Les tests feront office de spécification détaillée.
+
+## Pourquoi
+
+Voir en permanence ce à quoi on s'est engagé pour la période, et savoir si l'on est à l'heure.
+Symptôme d'origine : à la revue annuelle, impossible de citer ses objectifs de l'année.
+
+Constats qui orientent la conception :
+
+- La planification est désagréable (elle oblige à renoncer) et on la fuit. L'optimisme ne se met pas à jour
+  avec le temps passé (« encore 2 h », répété toute la journée).
+- Le solveur (`../TaskWarriorPlanner`) n'est pas utilisé, faute de confiance. Une des causes est qu'il ne sait
+  pas représenter une semaine entièrement dédiée à un projet. **Rien de ce qui suit ne doit en dépendre**,
+  sauf le statut des livrables.
+- La saisie assistée par Claude via le serveur MCP fonctionne bien. Elle doit rester **facultative** :
+  tout doit pouvoir se faire depuis l'interface (limite de tokens).
+
+Inspiration : Superfocus (Ali Abdaal), et le cycle trimestriel IDM au travail (swimlanes = une ligne par
+objectif, une colonne par semaine). Le « coach » de Superfocus correspond ici à Claude + le MCP, pas à l'application.
+
+## Ce qu'est un objectif
+
+Une phrase d'engagement, avec une date de fin, pro ou perso. Le trimestre n'est qu'un **cadre de revue** :
+chaque objectif porte sa propre date. On en vise 3 ou 4 côté pro.
+
+### Trois natures
+
+Chaque objectif se lit **à travers les tâches de son projet racine** (`SRMix.US` couvre `SRMix.US.achats`,
+`SRMix.US.prod`, pas `SRMix.MRE.prod`). Les trois natures diffèrent seulement par ce qu'on y mesure :
+
+| Nature | Exemple | Mesure | « En retard » |
+|---|---|---|---|
+| Livrable | Lancer la prod SRMix aux US | tâches restantes du projet | la dernière ne tient pas avant l'échéance (solveur) |
+| Fréquence | 10 séances de course d'orientation | tâches terminées sur la période | compteur sous le prorata, tolérance déduite |
+| Temps | grec, 15 min par jour | durée des tâches terminées | heures sous le prorata, tolérance déduite |
+
+### Fiche
+
+| Champ | Note |
+|---|---|
+| Phrase | l'engagement, formulé de façon mesurable |
+| Nature | livrable, fréquence ou temps |
+| Cible | **un seul chiffre**, qui est l'engagement ; le dépassement est du bonus |
+| Début, fin | propres à l'objectif |
+| Projet racine | tout le sous-arbre est concerné |
+| Pro ou perso | déduit du contexte du projet |
+| Délai de renouvellement | fréquence et temps uniquement (voir plus bas) |
+| Tolérance | fixée à la création ; un objectif « tous les jours sans exception » est refusé |
+| Créneaux | les créneaux exclusifs de la semaine type |
+
+Stockage : **dans Taskwarrior**, sous forme de tâche portant le tag `+goal`. Elle est synchronisée avec les
+autres pairs et lisible par le MCP sans rien ajouter. Le tag sera documenté dans `docs/tags.md` avant que
+le code le lise (AGENTS.md §6). Représentation : voir « Décisions techniques ».
+
+### Statut
+
+- **Livrable** : *à l'heure* si le solveur termine la dernière tâche avant l'échéance, *à risque* si la marge
+  passe sous une semaine, *hors délai* sinon. Tant que le solveur n'a pas été validé : **« non calculé »**,
+  jamais un statut inventé.
+- **Fréquence, temps** : réalisé contre prorata à date, avec la tolérance de l'objectif. Seuil indicatif :
+  75 %, à ajuster à l'usage.
+
+### Renouvellement
+
+Pas de récurrence calendaire Taskwarrior. Avec elle, un retard de 25 jours sur une tâche mensuelle ferait
+naître la suivante une semaine plus tard. **La suivante naît N jours après la clôture de la précédente**
+(« appeler mamy » 1 mois après l'avoir fait ; « grec » le lendemain).
+
+Une occurrence imprévue (contacter Thomas sans que ce soit prévu) s'enregistre comme une tâche ajoutée déjà
+terminée dans le projet de l'objectif.
+
+### Fin d'un objectif
+
+Atteint ou non, on fait un **bilan**. S'il n'est pas atteint, on choisit en revue : le marquer échoué (il
+reste dans l'historique) et/ou le reconduire au trimestre suivant, en gardant la trace du report.
+
+## Semaine type et créneaux
+
+Chaque objectif réserve des **créneaux exclusifs** (samedi 13 h-17 h pour l'orientation, lundi 7 h-7 h 15 pour
+le grec). Seules les tâches de l'objectif y vont. S'il n'y en a pas, le créneau reste vide.
+
+Tout ce qui ne relève d'aucun objectif est placé dans ce qui reste (pas de tri forcé : les imprévus le
+rendraient irréaliste ; à réévaluer à l'usage).
+
+**Blocs.** Une semaine dédiée à un projet pro (semaine MOLE) remplace les créneaux de travail et laisse les
+créneaux perso intacts. Vacances et déplacements : au cas par cas. Les blocs peuvent être posés en revue
+trimestrielle, mais ils se décident surtout au dernier moment : **la revue hebdo doit pouvoir suspendre ou
+déplacer des créneaux pour une semaine donnée.**
+
+## Les quatre moments
+
+### Revue trimestrielle
+
+On définit les objectifs, leur fiche et leurs créneaux. Deux voies, aussi complètes l'une que l'autre :
+
+- un **formulaire** dans l'interface, suffisant à lui seul ;
+- une **session Claude via le MCP**, qui interroge, rend l'objectif mesurable, décompose en sous-tâches
+  estimées et propose les créneaux ; l'interface sert alors à relire et valider.
+
+La décomposition est le principal remède à la sous-estimation : posée à froid, elle tombe à un facteur 2 de la
+réalité, pas à un facteur 10. Claude y applique une liste des **tâches invisibles** : préparation et rangement,
+achats, décisions de conception découvertes en route, attentes (séchage, horaires, bruit), apprentissage et
+erreurs. Le rapport entre durée prévue et durée réelle sert ensuite à recaler les estimations, pas à les remplacer.
+
+Les swimlanes IDM sont un **affichage** de ce plan, pas une saisie à part.
+
+### Accueil
+
+La page d'accueil (sur PC). Au premier coup d'œil :
+
+- une ligne par objectif : phrase, statut (couleur), avancement, **prochaine tâche** ;
+- un champ d'**ajout rapide** de tâche, toujours visible ;
+- les tâches prévues aujourd'hui ;
+- le **nombre** de tâches à trier (la liste elle-même est l'écran de tri quotidien) ;
+- un bandeau « revue hebdo à faire » tant qu'elle n'est pas faite.
+
+Une bascule entre **contextes actifs** (par défaut) et **tout**.
+
+Prochaine tâche d'un objectif : la tâche planifiée (`scheduled`) sur le moment, posée en revue hebdo. À défaut,
+la plus urgente au sens de Taskwarrior dans le projet de l'objectif. Pas le solveur.
+
+Ajout rapide : sans aucun champ obligatoire. On peut rattacher la tâche à un objectif dès la création via la
+popup d'édition existante, sans y être obligé.
+
+### Revue hebdomadaire (10 minutes)
+
+1. **Fait** cette semaine : la liste, pour le plaisir (1 min).
+2. **Chaque objectif** : son statut, plus une phrase sur ce qui s'est passé (3 min).
+3. **Ce qui a glissé** : pour chaque élément, *replanifier*, *découper* ou *lâcher*, rien d'autre (4 min).
+4. **Prévu contre réel** de la semaine, calculé automatiquement (30 s).
+5. **Les 3 priorités** de la semaine qui vient (1 min), qui deviennent les prochaines tâches de l'accueil.
+
+Elle permet aussi d'ajuster les créneaux de la semaine (blocs, vacances) : elle pose directement les dates
+`scheduled` des tâches, et le plan précédent est simplement remplacé. Rien d'autre n'est stocké, sauf une
+**photo du plan** (tâches et estimations) prise au moment de la revue, sans laquelle l'étape 4 comparerait
+le réel à un plan déjà retouché.
+
+**Condition pour clore la revue** : aucun brouillon dans la liste à trier, aucune tâche en retard. Une tâche en
+retard doit être replanifiée, sinon elle ne sera jamais refaite.
+
+La revue est une tâche récurrente classique (`recur:weekly`, due le lundi, sans `until`). La clore = revue faite,
+et **solde les revues précédentes restées en attente** : une seule revue à faire à la fois, et le bandeau de
+l'accueil peut afficher le nombre de revues sautées.
+
+### Tri quotidien
+
+- L'écran des tâches sans date ni estimation, notées en vitesse, à préciser.
+- En fin de journée : **« combien de temps pour ça, ça, ça ? »** sur les tâches terminées. Cette réponse
+  alimente la mesure du réel, sans `start`/`stop`.
+
+## Découpage
+
+| Lot | Contenu | Dépend de |
+|---|---|---|
+| 1. Objectifs | tag `+goal` documenté, stockage, formulaire de revue trimestrielle, accès MCP | — |
+| 2. Accueil | lignes d'objectifs, statut fréquence/temps, prochaine tâche, ajout rapide, tâches du jour, compteur à trier, bascule de contexte | 1 |
+| 3. Renouvellement | naissance de la suivante N jours après la clôture | 1 |
+| 4. Revue hebdo | les cinq étapes, ajustement des créneaux de la semaine | 1, 2 |
+| 5. Tri quotidien | écran à trier, question de fin de journée | — |
+
+Les lots 1 et 2 répondent seuls au symptôme d'origine.
+
+Hors de ce chantier, menés à part :
+
+- jeux d'essais visuels du solveur sur une base de test, du cas trivial à la semaine MOLE, avant de brancher
+  le statut des livrables ;
+- créneaux exclusifs et blocs dans le solveur (aujourd'hui une capacité par contexte, `planif/calendrier.py`) ;
+- ouverture forcée de la revue hebdo le lundi à 10 h, ou au premier créneau libre. Pas de tâche planifiée
+  Windows : un processus résident lancé depuis `startupFolder\links\`. Plus un rappel dans Claude et nvim-regie.
+
+## Décisions techniques
+
+- **Fiche d'un objectif.** Champs natifs d'abord : `description` (phrase), `project` (racine), `due` (fin),
+  `scheduled` (début), `+goal`. Le reste dans **une seule annotation ASCII**, réécrite en entier à chaque
+  modification, par exemple `goal: nature=frequency target=10 tolerance=20% slots=sat-13:00-17:00`.
+  Pas d'UDA : aucun `taskrc` à modifier sur les pairs, et les créneaux ne tiennent pas dans un attribut scalaire.
+  Écriture par `task import` : `task.exe` corrompt les accents passés en argument (AGENTS.md §5).
+- **Renouvellement par hook `on-modify`**, qui fonctionne quelle que soit la façon de clore (interface, CLI,
+  MCP, téléphone). Le délai est porté par la **tâche renouvelée** (`renew=30d` dans la même syntaxe
+  d'annotation), pas par l'objectif : le hook n'a pas à interroger la base. Le hook est versionné dans le dépôt
+  et installé explicitement sur chaque pair, pas propagé par Syncthing. Premier point à mesurer : le fork wilt00
+  exécute-t-il les hooks sous Windows ?
+- **Récurrence et `until`** (mesuré le 2026-12-18 sur le fork 3.5.0.6) : sur une tâche récurrente, `until` est la
+  fin de la série, recopiée telle quelle sur chaque occurrence. Il ne peut donc pas servir à faire expirer une
+  occurrence après un jour.
+- **Un seul pair génère les occurrences récurrentes : ce PC.** Les autres pairs ont `recurrence=off` dans leur
+  `taskrc`, sinon chaque machine générerait ses propres occurrences et la synchro les dupliquerait. Vaut pour
+  toutes les tâches récurrentes, pas seulement la revue.
