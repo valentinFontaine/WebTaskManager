@@ -1,0 +1,214 @@
+"""Fiche d'un objectif : annotation `goal:` et tache Taskwarrior. Logique pure.
+
+Un objectif est une tache +goal. Description, projet, scheduled (debut) et due
+(fin) sont natifs ; nature, cible, tolerance et creneaux tiennent dans UNE
+annotation ASCII reecrite en entier a chaque modification :
+
+    goal: nature=frequency target=10 tolerance=20% slots=sat-13:00-17:00
+
+Contrat : test_objectifs.py (docs/objectifs.md, docs/tags.md).
+"""
+
+import copy
+import re
+import uuid as _uuid
+
+PREFIXE = "goal:"
+TAG = "goal"
+NATURES = ("deliverable", "frequency", "time")
+JOURS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+CLES = ("nature", "target", "tolerance", "slots")
+
+_HEURE_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+_CRENEAU_RE = re.compile(r"^([a-z]{3})-(\d\d:\d\d)-(\d\d:\d\d)$")
+_ENTIER_RE = re.compile(r"^\d+$")
+_MINUTES_RE = re.compile(r"^(\d+)min$")
+_HEURES_RE = re.compile(r"^(\d+)h$")
+_POURCENT_RE = re.compile(r"^(\d+)%$")
+
+
+class ErreurFiche(Exception):
+    pass
+
+
+def _entier(valeur):
+    return isinstance(valeur, int) and not isinstance(valeur, bool)
+
+
+# --- annotation ---------------------------------------------------------------
+
+def ecrire_annotation(fiche):
+    parties = [PREFIXE, "nature=%s" % fiche["nature"]]
+    cible = fiche.get("cible")
+    if cible is not None:
+        if fiche["nature"] == "time":
+            parties.append("target=%dmin" % cible)
+        else:
+            parties.append("target=%d" % cible)
+    tolerance = fiche.get("tolerance")
+    if tolerance is not None:
+        parties.append("tolerance=%d%%" % tolerance)
+    creneaux = fiche.get("creneaux") or []
+    if creneaux:
+        parties.append("slots=" + ",".join(
+            "%s-%s-%s" % (c["jour"], c["debut"], c["fin"]) for c in creneaux))
+    return " ".join(parties)
+
+
+def _lire_creneaux(valeur):
+    creneaux = []
+    for morceau in valeur.split(","):
+        m = _CRENEAU_RE.match(morceau)
+        if not m or m.group(1) not in JOURS:
+            raise ErreurFiche("creneau malforme : %r" % morceau)
+        if not (_HEURE_RE.match(m.group(2)) and _HEURE_RE.match(m.group(3))):
+            raise ErreurFiche("heure malformee dans le creneau : %r" % morceau)
+        creneaux.append({"jour": m.group(1), "debut": m.group(2), "fin": m.group(3)})
+    return creneaux
+
+
+def lire_annotation(texte):
+    if not isinstance(texte, str) or not texte.startswith(PREFIXE):
+        raise ErreurFiche("annotation sans prefixe %r" % PREFIXE)
+    brut = {}
+    for jeton in texte[len(PREFIXE):].split():
+        cle, sep, valeur = jeton.partition("=")
+        if not sep or not valeur:
+            raise ErreurFiche("jeton malforme : %r" % jeton)
+        if cle not in CLES:
+            raise ErreurFiche("cle inconnue : %r" % cle)
+        if cle in brut:
+            raise ErreurFiche("cle en double : %r" % cle)
+        brut[cle] = valeur
+    nature = brut.get("nature")
+    if nature not in NATURES:
+        raise ErreurFiche("nature absente ou inconnue : %r" % nature)
+
+    cible = None
+    if "target" in brut:
+        v = brut["target"]
+        if nature == "time":
+            m = _MINUTES_RE.match(v)
+            h = _HEURES_RE.match(v)
+            if m:
+                cible = int(m.group(1))
+            elif h:
+                cible = int(h.group(1)) * 60
+            else:
+                raise ErreurFiche("target de temps malforme : %r" % v)
+        elif _ENTIER_RE.match(v):
+            cible = int(v)
+        else:
+            raise ErreurFiche("target malforme : %r" % v)
+
+    tolerance = None
+    if "tolerance" in brut:
+        m = _POURCENT_RE.match(brut["tolerance"])
+        if not m:
+            raise ErreurFiche("tolerance malformee : %r" % brut["tolerance"])
+        tolerance = int(m.group(1))
+
+    creneaux = _lire_creneaux(brut["slots"]) if "slots" in brut else []
+    return {"nature": nature, "cible": cible, "tolerance": tolerance,
+            "creneaux": creneaux}
+
+
+# --- validation ---------------------------------------------------------------
+
+def valider_fiche(fiche):
+    erreurs = []
+    if not (fiche.get("phrase") or "").strip():
+        erreurs.append("La phrase de l'objectif est vide.")
+    if not (fiche.get("projet") or "").strip():
+        erreurs.append("Le projet est vide.")
+    debut, fin = fiche.get("debut"), fiche.get("fin")
+    if not debut:
+        erreurs.append("Le debut est absent.")
+    if not fin:
+        erreurs.append("La fin est absente.")
+    if debut and fin and debut >= fin:
+        erreurs.append("Le debut doit preceder la fin.")
+
+    nature = fiche.get("nature")
+    cible, tolerance = fiche.get("cible"), fiche.get("tolerance")
+    if nature not in NATURES:
+        erreurs.append("Nature inconnue : %r." % (nature,))
+    elif nature == "deliverable":
+        if cible is not None:
+            erreurs.append("Un livrable n'a pas de cible.")
+        if tolerance is not None:
+            erreurs.append("Un livrable n'a pas de tolerance.")
+    else:
+        if not _entier(cible) or cible <= 0:
+            erreurs.append("La cible doit etre un entier strictement positif.")
+        if not _entier(tolerance) or not 1 <= tolerance <= 99:
+            erreurs.append("La tolerance doit etre un entier entre 1 et 99 (%).")
+
+    valides = []
+    for c in fiche.get("creneaux") or []:
+        if (c.get("jour") not in JOURS
+                or not _HEURE_RE.match(c.get("debut") or "")
+                or not _HEURE_RE.match(c.get("fin") or "")):
+            erreurs.append("Creneau malforme : %r." % (c,))
+        elif c["debut"] >= c["fin"]:
+            erreurs.append("Creneau %s : le debut doit preceder la fin." % c["jour"])
+        else:
+            valides.append(c)
+    for i, a in enumerate(valides):
+        for b in valides[i + 1:]:
+            if a["jour"] == b["jour"] and a["debut"] < b["fin"] and b["debut"] < a["fin"]:
+                erreurs.append("Creneaux qui se chevauchent le meme jour (%s)." % a["jour"])
+    return erreurs
+
+
+# --- tache Taskwarrior ----------------------------------------------------------
+
+def est_objectif(tache):
+    return TAG in (tache.get("tags") or [])
+
+
+def lire_fiche(tache):
+    annotations = [a for a in (tache.get("annotations") or [])
+                   if (a.get("description") or "").startswith(PREFIXE)]
+    if not annotations:
+        raise ErreurFiche("aucune annotation %r" % PREFIXE)
+    derniere = max(annotations, key=lambda a: a.get("entry") or "")
+    fiche = {
+        "uuid": tache.get("uuid"),
+        "phrase": tache.get("description"),
+        "projet": tache.get("project"),
+        "debut": tache.get("scheduled"),
+        "fin": tache.get("due"),
+    }
+    fiche.update(lire_annotation(derniere["description"]))
+    return fiche
+
+
+def tache_pour_import(existante, fiche, maintenant, uuid=None):
+    erreurs = valider_fiche(fiche)
+    if erreurs:
+        raise ErreurFiche(" ".join(erreurs))
+    if existante is None:
+        tache = {
+            "uuid": uuid or str(_uuid.uuid4()),
+            "status": "pending",
+            "entry": maintenant,
+            "tags": [TAG],
+            "annotations": [],
+        }
+    else:
+        tache = copy.deepcopy(existante)
+        tache.pop("id", None)
+        tache.pop("urgency", None)
+        tags = tache.setdefault("tags", [])
+        if TAG not in tags:
+            tags.append(TAG)
+    tache["description"] = fiche["phrase"]
+    tache["project"] = fiche["projet"]
+    tache["scheduled"] = fiche["debut"]
+    tache["due"] = fiche["fin"]
+    tache["annotations"] = [
+        a for a in (tache.get("annotations") or [])
+        if not (a.get("description") or "").startswith(PREFIXE)
+    ] + [{"entry": maintenant, "description": ecrire_annotation(fiche)}]
+    return tache

@@ -25,6 +25,12 @@ Détail du modèle : `TaskWarriorPlanner/openspec/changes/ordonnanceur-par-contr
 |---|---|
 | `+milestone` | jalon de fin d'une tâche découpée : dépend de ses sous-tâches, ses successeurs dépendent de lui. Son `estTime` d'origine est remplacé par `30min` symbolique (décision du 2026-10-07) : le planificateur n'a pas à connaître ce tag. Fermé automatiquement par `POST /api/task/{id}/done` quand sa dernière sous-tâche se termine (pas par `task done` en ligne de commande). Voir NOTES.md |
 
+## Objectifs (2026-12-18, `objectifs.py`, conception : `docs/objectifs.md`)
+
+| Tag | Sens |
+|---|---|
+| `+goal` | la tâche **est** un objectif, pas une action à faire : `description` = la phrase d'engagement, `project` = la racine dont tout le sous-arbre compte, `scheduled` = début, `due` = fin. Le reste de la fiche tient dans **une seule** annotation ASCII réécrite en entier, `goal: nature=frequency target=10 tolerance=20% slots=sat-13:00-17:00` (format : `objectifs.py`). Le planificateur doit l'ignorer : ce n'est pas du travail |
+
 ## Suivi des tiers (aucun code ne les lit encore)
 
 | Tag | Sens |
