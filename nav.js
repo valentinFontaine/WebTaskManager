@@ -61,6 +61,7 @@
         { id: 'calendar', href: '/calendar-planner.html', label: 'Calendar' },
         { id: 'graphe',   href: '/graphe.html',           label: 'Graphe'   },
         { id: 'import',   href: '/import.html',           label: 'Import'   },
+        { id: 'goals',    href: '/goals.html',            label: 'Objectifs' },
     ];
 
     const STATUS_BTNS = [
@@ -120,6 +121,7 @@
         if (p.endsWith('calendar-planner.html')) return 'calendar';
         if (p.endsWith('graphe.html'))           return 'graphe';
         if (p.endsWith('import.html'))           return 'import';
+        if (p.endsWith('goals.html'))            return 'goals';
         return 'tasks';
     }
     function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }

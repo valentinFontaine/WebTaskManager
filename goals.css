@@ -1,0 +1,19 @@
+[hidden] { display: none !important; }
+.objectifs-toolbar { margin: 12px 0; }
+.objectifs-liste, .objectifs-illisibles { list-style: none; padding: 0; margin: 0 0 16px; }
+.objectifs-liste { min-height: 24px; }
+.objectifs-liste li, .objectifs-illisibles li {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 8px 10px; border-bottom: 1px solid #ddd;
+}
+.objectifs-illisibles li { color: #a33; }
+.objectif-detail { color: #666; font-size: 13px; }
+.objectif-form {
+    display: flex; flex-direction: column; gap: 10px; max-width: 560px;
+    padding: 12px; border: 1px solid #ccc; border-radius: 6px; background: #fafafa;
+}
+.objectif-form label { display: flex; flex-direction: column; gap: 3px; font-size: 14px; }
+.objectif-creneau { display: flex; gap: 6px; margin-bottom: 6px; }
+.objectif-erreurs { color: #c0392b; margin: 0; padding-left: 18px; }
+.objectif-erreurs:empty { display: none; }
+.objectif-actions { display: flex; gap: 8px; }

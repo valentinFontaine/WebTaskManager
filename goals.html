@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Objectifs</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="nav.js"></script>
+    <link rel="stylesheet" href="goals.css">
+</head>
+<body>
+<div class="container" id="goals-page">
+    <header>
+        <div class="header-content">
+            <h1>Objectifs</h1>
+        </div>
+    </header>
+
+    <div class="objectifs-toolbar">
+        <button type="button" id="objectif-nouveau">Nouvel objectif</button>
+    </div>
+
+    <ul id="objectifs-liste" class="objectifs-liste"></ul>
+
+    <h2 class="objectifs-titre-illisibles">Fiches illisibles</h2>
+    <ul id="objectifs-illisibles" class="objectifs-illisibles"></ul>
+
+    <form id="objectif-form" class="objectif-form" hidden onsubmit="return false">
+        <label>Phrase
+            <input type="text" id="objectif-phrase">
+        </label>
+        <label>Nature
+            <select id="objectif-nature">
+                <option value="deliverable">Livrable</option>
+                <option value="frequency">Fréquence</option>
+                <option value="time">Temps</option>
+            </select>
+        </label>
+        <label id="objectif-cible-label">Cible <span id="objectif-cible-unite"></span>
+            <input type="number" id="objectif-cible" step="any" min="0">
+        </label>
+        <label id="objectif-tolerance-label">Tolérance (%)
+            <input type="number" id="objectif-tolerance" step="1" min="1" max="99">
+        </label>
+        <label>Début
+            <input type="date" id="objectif-debut">
+        </label>
+        <label>Fin
+            <input type="date" id="objectif-fin">
+        </label>
+        <label>Projet
+            <input type="text" id="objectif-projet" list="objectif-projets" autocomplete="off">
+            <datalist id="objectif-projets"></datalist>
+        </label>
+
+        <fieldset>
+            <legend>Créneaux</legend>
+            <div id="objectif-creneaux"></div>
+            <button type="button" id="objectif-creneau-ajouter">Ajouter un créneau</button>
+        </fieldset>
+
+        <ul id="objectif-erreurs" class="objectif-erreurs"></ul>
+
+        <div class="objectif-actions">
+            <button type="button" id="objectif-enregistrer">Enregistrer</button>
+            <button type="button" id="objectif-annuler">Annuler</button>
+        </div>
+    </form>
+</div>
+<script src="goals.js"></script>
+</body>
+</html>
