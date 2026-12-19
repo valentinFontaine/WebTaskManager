@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""
+Contrat des routes Objectifs (docs/objectifs.md, objectifs.py).
+
+- GET  /api/goals         : objectifs en attente (`task +goal status:pending export`).
+  Une annotation illisible ne fait pas tomber la liste : la tache part dans
+  `illisibles` avec son erreur.
+- POST /api/goals         : fiche invalide -> 400 {erreurs: [...]}, aucune ecriture ;
+  sinon UNE commande `task import` sur un fichier UTF-8 (les accents passes en
+  argument sont corrompus sous Windows, AGENTS.md section 5).
+- PUT  /api/goals/{uuid}  : uuid invalide -> 400 ; tache absente ou sans +goal -> 404 ;
+  sinon `task import` de la tache existante, champs etrangers a la fiche conserves.
+
+Taskwarrior est entierement simule : aucune base n'est touchee.
+"""
+
+import json
+import re
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from main_fastapi import app
+from fastapi_models import CommandResult
+
+client = TestClient(app)
+
+G = "99999999-9999-4999-8999-999999999999"
+HORODATAGE = re.compile(r"^\d{8}T\d{6}Z$")
+
+
+def ok(stdout=""):
+    return CommandResult(success=True, stdout=stdout, stderr="", returncode=0)
+
+
+def ko(stderr="erreur"):
+    return CommandResult(success=False, stdout="", stderr=stderr, returncode=1)
+
+
+def fiche(**champs):
+    base = {
+        "phrase": "Séances d'orientation : 8 sur le trimestre",
+        "nature": "frequency",
+        "cible": 8,
+        "tolerance": 20,
+        "debut": "20270101T000000Z",
+        "fin": "20270331T000000Z",
+        "projet": "Perso.Orientation",
+        "creneaux": [{"jour": "sat", "debut": "13:00", "fin": "17:00"}],
+    }
+    base.update(champs)
+    return base
+
+
+def tache_objectif(**champs):
+    base = {
+        "id": 4, "uuid": G, "status": "pending", "urgency": 3.2,
+        "description": "Grec : 15 min par jour",
+        "project": "Perso.Grec", "tags": ["goal", "perso"],
+        "entry": "20261201T080000Z",
+        "scheduled": "20270101T000000Z", "due": "20270331T000000Z",
+        "annotations": [
+            {"entry": "20261201T080000Z", "description": "note libre"},
+            {"entry": "20261201T080001Z",
+             "description": "goal: nature=time target=1350min tolerance=25%"},
+        ],
+    }
+    base.update(champs)
+    return base
+
+
+class FauxTaskwarrior:
+    """Repond aux commandes ; garde le contenu des fichiers passes a `task import`."""
+
+    def __init__(self, exports=None, echec_import=False):
+        self.exports = exports or {}      # filtre -> liste de taches
+        self.echec_import = echec_import
+        self.commandes = []
+        self.importes = []                 # contenu JSON de chaque import
+
+    def __call__(self, cmd):
+        self.commandes.append(cmd)
+        m = re.fullmatch(r'task import "(.+)"', cmd)
+        if m:
+            with open(m.group(1), encoding="utf-8") as f:
+                self.importes.append(json.load(f))
+            return ko("import refuse") if self.echec_import else ok("Imported 1 task.")
+        m = re.fullmatch(r"task (.+) export", cmd)
+        if m:
+            filtre = m.group(1)
+            # relecture apres import : ce qui vient d'etre importe l'emporte
+            for lot in reversed(self.importes):
+                for t in lot:
+                    if t["uuid"] == filtre:
+                        return ok(json.dumps([t]))
+            return ok(json.dumps(self.exports.get(filtre, [])))
+        return ok()
+
+
+def ecritures(faux):
+    return [c for c in faux.commandes if not c.endswith(" export")]
+
+
+# --- GET ---------------------------------------------------------------------
+
+class TestLister:
+    def test_liste_les_objectifs_en_attente(self):
+        faux = FauxTaskwarrior({"+goal status:pending": [tache_objectif()]})
+        with patch("main_fastapi.run_task_command", side_effect=faux):
+            r = client.get("/api/goals")
+        assert r.status_code == 200, r.text
+        assert faux.commandes == ["task +goal status:pending export"]
+        corps = r.json()
+        assert corps["illisibles"] == []
+        assert len(corps["goals"]) == 1
+        g = corps["goals"][0]
+        assert g["uuid"] == G
+        assert g["phrase"] == "Grec : 15 min par jour"
+        assert g["projet"] == "Perso.Grec"
+        assert g["nature"] == "time"
+        assert g["cible"] == 1350
+        assert g["tolerance"] == 25
+        assert g["debut"] == "20270101T000000Z"
+        assert g["fin"] == "20270331T000000Z"
+
+    def test_annotation_illisible_isolee(self):
+        cassee = tache_objectif(uuid="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                                description="Cassé",
+                                annotations=[{"entry": "20261201T080000Z",
+                                              "description": "goal: nature=bidon"}])
+        sans = tache_objectif(uuid="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                              description="Sans fiche", annotations=[])
+        faux = FauxTaskwarrior({"+goal status:pending": [tache_objectif(), cassee, sans]})
+        with patch("main_fastapi.run_task_command", side_effect=faux):
+            r = client.get("/api/goals")
+        assert r.status_code == 200, r.text
+        corps = r.json()
+        assert [g["uuid"] for g in corps["goals"]] == [G]
+        illisibles = {i["uuid"]: i for i in corps["illisibles"]}
+        assert set(illisibles) == {cassee["uuid"], sans["uuid"]}
+        assert illisibles[cassee["uuid"]]["phrase"] == "Cassé"
+        assert illisibles[cassee["uuid"]]["erreur"]
+
+    def test_base_vide(self):
+        faux = FauxTaskwarrior({"+goal status:pending": []})
+        with patch("main_fastapi.run_task_command", side_effect=faux):
+            r = client.get("/api/goals")
+        assert r.status_code == 200
+        assert r.json() == {"goals": [], "illisibles": []}
+
+    def test_echec_taskwarrior(self):
+        with patch("main_fastapi.run_task_command", return_value=ko("boom")):
+            r = client.get("/api/goals")
+        assert r.status_code == 502
+
+
+# --- POST --------------------------------------------------------------------
+
+class TestCreer:
+    def test_un_seul_import_utf8(self):
+        faux = FauxTaskwarrior()
+        with patch("main_fastapi.run_task_command", side_effect=faux):
+            r = client.post("/api/goals", json=fiche())
+        assert r.status_code == 200, r.text
+        assert len(ecritures(faux)) == 1
+        assert ecritures(faux)[0].startswith("task import ")
+        [lot] = faux.importes
+        [t] = lot
+        # accents intacts : passes par le fichier, jamais en argument
+        assert t["description"] == "Séances d'orientation : 8 sur le trimestre"
+        assert t["project"] == "Perso.Orientation"
+        assert t["tags"] == ["goal"]
+        assert t["scheduled"] == "20270101T000000Z"
+        assert t["due"] == "20270331T000000Z"
+        assert t["status"] == "pending"
+        assert HORODATAGE.match(t["entry"])
+        [a] = t["annotations"]
+        assert a["description"] == (
+            "goal: nature=frequency target=8 tolerance=20% slots=sat-13:00-17:00")
+        assert HORODATAGE.match(a["entry"])
+
+    def test_renvoie_la_fiche_relue(self):
+        faux = FauxTaskwarrior()
+        with patch("main_fastapi.run_task_command", side_effect=faux):
+            r = client.post("/api/goals", json=fiche())
+        corps = r.json()
+        assert corps["success"] is True
+        uuid = faux.importes[0][0]["uuid"]
+        assert corps["goal"]["uuid"] == uuid
+        assert corps["goal"]["cible"] == 8
+        assert f"task {uuid} export" in faux.commandes
+
+    def test_fiche_invalide_400_sans_ecriture(self):
+        faux = FauxTaskwarrior()
+        with patch("main_fastapi.run_task_command", side_effect=faux):
+            r = client.post("/api/goals", json=fiche(tolerance=0, phrase="  "))
+        assert r.status_code == 400
+        erreurs = r.json()["detail"]["erreurs"]
+        assert len(erreurs) == 2
+        assert faux.commandes == []
+
+    def test_livrable_sans_cible(self):
+        faux = FauxTaskwarrior()
+        with patch("main_fastapi.run_task_command", side_effect=faux):
+            r = client.post("/api/goals", json=fiche(nature="deliverable", cible=None,
+                                                     tolerance=None, creneaux=[]))
+        assert r.status_code == 200, r.text
+        assert faux.importes[0][0]["annotations"][0]["description"] == "goal: nature=deliverable"
+
+    def test_echec_import_502(self):
+        faux = FauxTaskwarrior(echec_import=True)
+        with patch("main_fastapi.run_task_command", side_effect=faux):
+            r = client.post("/api/goals", json=fiche())
+        assert r.status_code == 502
+
+
+# --- PUT ---------------------------------------------------------------------
+
+class TestModifier:
+    def test_conserve_les_champs_etrangers(self):
+        faux = FauxTaskwarrior({G: [tache_objectif()]})
+        with patch("main_fastapi.run_task_command", side_effect=faux):
+            r = client.put(f"/api/goals/{G}", json=fiche(
+                phrase="Grec : 20 min par jour", nature="time", cible=1800,
+                tolerance=25, projet="Perso.Grec", creneaux=[]))
+        assert r.status_code == 200, r.text
+        assert len(ecritures(faux)) == 1
+        [[t]] = faux.importes
+        assert t["uuid"] == G
+        assert t["entry"] == "20261201T080000Z"
+        assert t["tags"] == ["goal", "perso"]
+        assert "id" not in t and "urgency" not in t
+        assert t["description"] == "Grec : 20 min par jour"
+        descriptions = [a["description"] for a in t["annotations"]]
+        # la note libre reste, l'ancienne fiche est remplacee
+        assert descriptions == ["note libre", "goal: nature=time target=1800min tolerance=25%"]
+        assert r.json()["goal"]["cible"] == 1800
+
+    def test_uuid_invalide_400(self):
+        with patch("main_fastapi.run_task_command") as m:
+            r = client.put("/api/goals/4", json=fiche())
+        assert r.status_code == 400
+        m.assert_not_called()
+
+    def test_absente_404(self):
+        faux = FauxTaskwarrior({G: []})
+        with patch("main_fastapi.run_task_command", side_effect=faux):
+            r = client.put(f"/api/goals/{G}", json=fiche())
+        assert r.status_code == 404
+        assert ecritures(faux) == []
+
+    def test_tache_sans_goal_404(self):
+        faux = FauxTaskwarrior({G: [tache_objectif(tags=["perso"])]})
+        with patch("main_fastapi.run_task_command", side_effect=faux):
+            r = client.put(f"/api/goals/{G}", json=fiche())
+        assert r.status_code == 404
+        assert ecritures(faux) == []
+
+    def test_fiche_invalide_400_sans_ecriture(self):
+        faux = FauxTaskwarrior({G: [tache_objectif()]})
+        with patch("main_fastapi.run_task_command", side_effect=faux):
+            r = client.put(f"/api/goals/{G}", json=fiche(debut="20270401T000000Z"))
+        assert r.status_code == 400
+        assert ecritures(faux) == []

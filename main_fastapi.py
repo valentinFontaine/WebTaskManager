@@ -23,6 +23,7 @@ from pydantic import BaseModel
 import plan_runner
 import import_csv
 import decoupage
+import objectifs
 from config import (
     DEVELOPER_MODE, DEBUG_FILE, TASK_TIMEOUT, KANBAN_COLUMNS,
     NOTIFICATION_TIMEOUT, CONTEXT_CACHE_TTL,
@@ -1419,6 +1420,95 @@ async def split_task(task_id: str, corps: TaskSplit):
 
     jalon = _exporter(task_id)
     return ResponseModel(success=True, task=jalon[0] if jalon else None, tasks=crees)
+
+
+# --- Objectifs (objectifs.py, contrat test_goals_api.py) ------------------------
+
+class Creneau(BaseModel):
+    jour: str
+    debut: str
+    fin: str
+
+
+class FicheObjectif(BaseModel):
+    phrase: str
+    nature: str
+    cible: Optional[int] = None
+    tolerance: Optional[int] = None
+    debut: Optional[str] = None
+    fin: Optional[str] = None
+    projet: str
+    creneaux: List[Creneau] = []
+
+
+def _horodatage_tw():
+    return datetime.utcnow().strftime('%Y%m%dT%H%M%SZ')
+
+
+def _importer_objectif(existante, corps):
+    """Valide la fiche, ecrit la tache par UN `task import` (fichier UTF-8 : les
+    accents survivent), puis la relit. 400 sans ecriture si la fiche est invalide."""
+    fiche = corps.model_dump()
+    erreurs = objectifs.valider_fiche(fiche)
+    if erreurs:
+        raise HTTPException(status_code=400, detail={"erreurs": erreurs})
+    tache = objectifs.tache_pour_import(existante, fiche, _horodatage_tw())
+
+    chemin = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".json", encoding="utf-8", delete=False
+        ) as handle:
+            json.dump([tache], handle, ensure_ascii=False)
+            chemin = handle.name
+        resultat = run_task_command(f'task import "{chemin}"')
+    finally:
+        if chemin:
+            try:
+                os.unlink(chemin)
+            except OSError:
+                pass
+    if not resultat.success:
+        raise HTTPException(status_code=502, detail=f"Erreur Taskwarrior : {resultat.stderr}")
+
+    relue = _exporter(tache["uuid"])
+    return {"success": True, "goal": objectifs.lire_fiche(relue[0] if relue else tache)}
+
+
+@app.get("/api/goals")
+async def lister_objectifs():
+    """Objectifs en attente. Une fiche illisible est isolee dans `illisibles`."""
+    result = run_task_command('task +goal status:pending export')
+    if not result.success:
+        raise HTTPException(status_code=502, detail=f"Erreur Taskwarrior : {result.stderr}")
+    try:
+        taches = json.loads(result.stdout) if result.stdout.strip() else []
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=502, detail="Export Taskwarrior illisible")
+
+    goals, illisibles = [], []
+    for t in taches:
+        try:
+            goals.append(objectifs.lire_fiche(t))
+        except objectifs.ErreurFiche as e:
+            illisibles.append({"uuid": t.get("uuid"), "phrase": t.get("description"),
+                               "erreur": str(e)})
+    return {"goals": goals, "illisibles": illisibles}
+
+
+@app.post("/api/goals")
+async def creer_objectif(corps: FicheObjectif):
+    return _importer_objectif(None, corps)
+
+
+@app.put("/api/goals/{goal_id}")
+async def modifier_objectif(goal_id: str, corps: FicheObjectif):
+    if not _est_uuid_canonique(goal_id):
+        raise HTTPException(status_code=400, detail="Identifiant d'objectif invalide")
+    exporte = _exporter(goal_id)
+    if not exporte or not objectifs.est_objectif(exporte[0]):
+        raise HTTPException(status_code=404, detail="Objectif introuvable")
+    return _importer_objectif(exporte[0], corps)
 
 
 # Catch-all route for static files (must be last)
