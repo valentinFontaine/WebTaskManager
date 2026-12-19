@@ -29,7 +29,7 @@ set -euo pipefail
 TCSS_BIN="${TCSS_BIN:-$HOME/.cargo/bin/taskchampion-sync-server}"
 TCSS_PORT="${TCSS_PORT:-10222}"
 TCSS_DATA="${TCSS_DATA:-$HOME/taskchampion-serveur}"
-TCSS_SAUVEGARDE="${TCSS_SAUVEGARDE:-$HOME/storage/shared/Documents/taskchampion-sauvegarde}"
+TCSS_SAUVEGARDE="${TCSS_SAUVEGARDE:-$HOME/storage/shared/Documents/Tel-vers-pc/taskchampion}"  # partage Syncthing Send Only
 TCSS_INTERVALLE="${TCSS_INTERVALLE:-900}"     # secondes entre deux instantanes
 TCSS_GARDER_JOURS="${TCSS_GARDER_JOURS:-14}"  # instantanes quotidiens conserves
 TCSS_RELANCE_S="${TCSS_RELANCE_S:-10}"        # attente avant de relancer un serveur mort
