@@ -27,9 +27,11 @@
     }
 
     // « 02/04/2027 » -> minuit local -> « 20270401T220000Z » (UTC) ; vide -> null.
-    function dateVersTw(valeur) {
+    // finDeJournee : 23:59:59 local (« 20270402T215959Z »), pour que le jour de fin compte.
+    function dateVersTw(valeur, finDeJournee = false) {
         const d = lireDate(valeur);
         if (!d) return null;
+        if (finDeJournee) d.setHours(23, 59, 59);
         return `${pad(d.getUTCFullYear(), 4)}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}` +
                `T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
     }
@@ -180,7 +182,7 @@
             phrase: $('objectif-phrase').value,
             nature, cible, tolerance,
             debut: dateVersTw($('objectif-debut').value),
-            fin: dateVersTw($('objectif-fin').value),
+            fin: dateVersTw($('objectif-fin').value, true),
             projet: $('objectif-projet').value,
             creneaux,
         };

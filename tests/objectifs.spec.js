@@ -29,7 +29,8 @@
  *
  * ## Corps envoye
  *   { phrase, nature, cible, tolerance, debut, fin, projet, creneaux: [{jour, debut, fin}] }
- *   debut/fin : minuit LOCAL de la date saisie, en UTC au format Taskwarrior
+ *   debut : minuit LOCAL de la date saisie ; fin : 23:59:59 LOCAL (la journee de fin compte,
+ *   comme `eod` dans Taskwarrior). En UTC au format Taskwarrior
  *   (YYYYMMDDTHHMMSSZ). Cible d'un objectif de temps : minutes entieres (22,5 h -> 1350).
  */
 const { test, expect } = require('@playwright/test');
@@ -43,12 +44,12 @@ const G2 = '22222222-2222-4222-8222-222222222222';
 
 const GREC = {
   uuid: G1, phrase: 'Grec : 15 min par jour', projet: 'Perso.Grec',
-  debut: '20261231T230000Z', fin: '20270330T220000Z',
+  debut: '20261231T230000Z', fin: '20270331T215959Z',
   nature: 'time', cible: 1350, tolerance: 25, creneaux: [],
 };
 const ORIENTATION = {
   uuid: G2, phrase: "Séances d'orientation", projet: 'Perso.Orientation',
-  debut: '20261231T230000Z', fin: '20270330T220000Z',
+  debut: '20261231T230000Z', fin: '20270331T215959Z',
   nature: 'frequency', cible: 8, tolerance: 20,
   creneaux: [{ jour: 'sat', debut: '13:00', fin: '17:00' }],
 };
@@ -147,8 +148,8 @@ test.describe('Page Objectifs', () => {
     await expect.poll(() => etat.posts.length).toBe(1);
     expect(etat.posts[0]).toEqual({
       phrase: "Séances d'orientation", nature: 'frequency', cible: 8, tolerance: 20,
-      // minuit a Paris : UTC+1 en hiver, UTC+2 apres le 28/03/2027
-      debut: '20261231T230000Z', fin: '20270330T220000Z',
+      // debut minuit, fin 23:59:59 a Paris : UTC+1 en hiver, UTC+2 apres le 28/03/2027
+      debut: '20261231T230000Z', fin: '20270331T215959Z',
       projet: 'Perso.Orientation',
       creneaux: [{ jour: 'sat', debut: '13:00', fin: '17:00' }],
     });
@@ -252,7 +253,7 @@ test.describe('Page Objectifs', () => {
     expect(etat.puts[0].uuid).toBe(G2);
     expect(etat.puts[0].corps).toEqual({
       phrase: "Séances d'orientation", nature: 'frequency', cible: 10, tolerance: 20,
-      debut: '20261231T230000Z', fin: '20270330T220000Z',
+      debut: '20261231T230000Z', fin: '20270331T215959Z',
       projet: 'Perso.Orientation', creneaux: [],
     });
   });
@@ -291,7 +292,7 @@ test.describe('Page Objectifs', () => {
     });
     await page.click('#objectif-enregistrer');
     await expect.poll(() => etat.posts.length).toBe(1);
-    expect(etat.posts[0].fin).toBe('20270401T220000Z');  // 2 avril, minuit a Paris (CEST)
+    expect(etat.posts[0].fin).toBe('20270402T215959Z');  // 2 avril, 23:59:59 a Paris (CEST)
   });
 
   test('date impossible : erreur a l\'ecran, rien envoye', async ({ page }) => {

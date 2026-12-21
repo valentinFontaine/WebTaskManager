@@ -256,7 +256,7 @@ def statut_objectif(fiche, taches, maintenant):
                 or not t.get("end")):
             continue
         end = _date(t["end"])
-        if not (debut <= end < fin and end <= now):
+        if not (debut <= end <= fin and end <= now):
             continue
         if nature == "frequency":
             realise += 1
@@ -274,7 +274,7 @@ def statut_objectif(fiche, taches, maintenant):
 
     if now < debut:
         statut = "non_commence"
-    elif now >= fin:
+    elif now > fin:
         statut = "atteint" if realise >= cible else "non_atteint"
     elif realise >= attendu:
         statut = "a_l_heure"

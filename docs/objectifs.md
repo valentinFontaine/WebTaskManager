@@ -64,9 +64,9 @@ le code le lise (AGENTS.md §6). Représentation : voir « Décisions techniques
   2026-12-21, contrat `test_objectifs_statut.py`) :
   - attendu = cible × part écoulée de la période, linéaire ;
   - *à l'heure* si réalisé ≥ attendu, *à risque* si réalisé ≥ attendu × (1 − tolérance), *en retard* sinon ;
-  - avant le début : *non commencé* ; à partir de la fin : *atteint* si réalisé ≥ cible, *non atteint*
+  - avant le début : *non commencé* ; après la fin : *atteint* si réalisé ≥ cible, *non atteint*
     sinon (la tolérance ne sert qu'en cours de route) ;
-  - comptent les tâches terminées du sous-arbre du projet dont la date de fin tombe dans [début, fin[,
+  - comptent les tâches terminées du sous-arbre du projet dont la date de fin tombe dans [début, fin] (la fin est posée à 23:59:59 locale du jour saisi : ce jour compte),
     la tâche `+goal` exclue ;
   - temps : on additionne l'`estTime` des tâches terminées, faute de temps réel saisi ; une tâche sans
     durée lisible compte 0 et est signalée.

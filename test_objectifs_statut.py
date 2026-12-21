@@ -13,14 +13,14 @@ Retour : {"statut", "realise", "attendu", "cible", "sans_duree"}.
   un statut invente. Les autres champs valent None.
 - Frequence : realise = nombre de taches terminees ; temps : somme de leur
   estTime, en minutes. Comptent les taches `completed` du sous-arbre du
-  projet (racine ou racine.*), dont `end` tombe dans [debut, fin[ ; la tache
+  projet (racine ou racine.*), dont `end` tombe dans [debut, fin] ; la tache
   `+goal` elle-meme est exclue.
 - Temps : une tache terminee sans estTime lisible compte 0 et est comptee
   dans `sans_duree`, pour qu'on la voie.
 - attendu = cible x part ecoulee de la periode (lineaire, borne a [0, cible]).
 - Avant le debut : "non_commence". En cours : "a_l_heure" si realise >=
   attendu, "a_risque" si realise >= attendu x (1 - tolerance), "en_retard"
-  sinon. A partir de la fin : "atteint" si realise >= cible (la tolerance
+  sinon. Apres la fin : "atteint" si realise >= cible (la tolerance
   ne sert qu'en cours de route), "non_atteint" sinon.
 
 Logique pure, sans Taskwarrior : objectifs.py.
@@ -34,6 +34,8 @@ import objectifs
 DEBUT = "20270101T000000Z"
 JOUR_50 = "20270220T000000Z"
 FIN = "20270411T000000Z"
+APRES_FIN = "20270411T000001Z"
+# La fin est incluse : goals.js la pose a 23:59:59 locale du jour saisi.
 
 
 def fiche(**surcharges):
@@ -109,7 +111,7 @@ def test_avant_le_debut():
     (9, "non_atteint"),   # la tolerance ne joue pas a la fin
 ])
 def test_a_la_fin(n, statut):
-    s = objectifs.statut_objectif(fiche(), faites(n), FIN)
+    s = objectifs.statut_objectif(fiche(), faites(n), APRES_FIN)
     assert s["statut"] == statut
     assert s["attendu"] == pytest.approx(10)
 
@@ -132,11 +134,17 @@ def test_seules_comptent_les_taches_terminees_du_sous_arbre_dans_la_periode():
         faite(status="pending"),
         faite(status="deleted"),
         faite(end="20261231T230000Z"),             # avant le debut
-        faite(end=FIN),                            # fin exclue
+        faite(end=FIN),                            # fin incluse : compte
+        faite(end=APRES_FIN),                      # apres la fin
         faite(tags=["goal"]),                      # l'objectif lui-meme
     ]
     s = objectifs.statut_objectif(fiche(), taches, "20270501T000000Z")
-    assert s["realise"] == 2
+    assert s["realise"] == 3
+
+
+def test_a_la_derniere_seconde_on_est_encore_en_cours():
+    s = objectifs.statut_objectif(fiche(), faites(9), FIN)
+    assert s["statut"] == "a_risque"   # 9 >= 10 x 0,8, la journee n'est pas finie
 
 
 def test_une_tache_terminee_apres_maintenant_n_existe_pas_encore():
