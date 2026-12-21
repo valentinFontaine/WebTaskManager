@@ -20,6 +20,7 @@ export TCSS_DATA="$ESSAI/serveur"
 export TCSS_SAUVEGARDE="$ESSAI/sauvegarde"
 export TCSS_INTERVALLE=2
 export TCSS_RELANCE_S=1
+export TCSS_WAKELOCK=0   # ne jamais lever le wake-lock du vrai serveur
 JOURNAL="$TCSS_DATA/.superviseur/journal.log"
 CLIENT_ID="$(python -c 'import uuid; print(uuid.uuid4())')"
 SECRET="essai-$(date +%s)"

@@ -35,6 +35,9 @@ TCSS_SAUVEGARDE="${TCSS_SAUVEGARDE:-$HOME/storage/shared/Documents/Tel-vers-pc/t
 TCSS_INTERVALLE="${TCSS_INTERVALLE:-900}"     # secondes entre deux instantanes
 TCSS_GARDER_JOURS="${TCSS_GARDER_JOURS:-14}"  # instantanes quotidiens conserves
 TCSS_RELANCE_S="${TCSS_RELANCE_S:-10}"        # attente avant de relancer un serveur mort
+# Le wake-lock est global a Termux : un serveur d'essai (TCSS_WAKELOCK=0) ne doit ni le
+# poser ni, surtout, le lever a son arret, ce qui exposerait le vrai serveur a Android.
+TCSS_WAKELOCK="${TCSS_WAKELOCK:-1}"
 
 BASE="$TCSS_DATA/taskchampion-sync-server.sqlite3"
 ETAT="$TCSS_DATA/.superviseur"                # hors de la base, a cote d'elle
@@ -127,7 +130,7 @@ run() {
 start() {
     local pid
     if pid="$(superviseur_pid)"; then echo "Deja en marche (superviseur pid $pid)."; return 0; fi
-    command -v termux-wake-lock >/dev/null && termux-wake-lock || true
+    [ "$TCSS_WAKELOCK" = 1 ] && command -v termux-wake-lock >/dev/null && termux-wake-lock || true
     mkdir -p "$TCSS_DATA" "$ETAT"
     setsid nohup "$0" run >> "$ETAT/superviseur.log" 2>&1 < /dev/null &
     for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -142,7 +145,7 @@ stop() {
     if ! pid="$(superviseur_pid)"; then echo "Pas de superviseur en marche."; return 0; fi
     kill "$pid"
     for _ in $(seq 1 40); do
-        kill -0 "$pid" 2>/dev/null || { echo "Arrete."; command -v termux-wake-unlock >/dev/null && termux-wake-unlock || true; return 0; }
+        kill -0 "$pid" 2>/dev/null || { echo "Arrete."; [ "$TCSS_WAKELOCK" = 1 ] && command -v termux-wake-unlock >/dev/null && termux-wake-unlock || true; return 0; }
         sleep 0.5
     done
     die "le superviseur (pid $pid) ne s'arrete pas"
