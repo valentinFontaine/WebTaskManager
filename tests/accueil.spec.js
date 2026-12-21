@@ -11,6 +11,7 @@
  *                         PREMIER lien de la barre
  *   - liste             : #accueil-objectifs, un <li data-uuid="..."> par objectif, dans l'ordre de l'API
  *       .objectif-phrase     : la phrase
+ *       .objectif-projet     : le projet racine (celui ou ajouter les taches de l'objectif)
  *       .objectif-statut     : attribut data-statut = code du statut ("aucun" si statut null),
  *                              texte = libelle ci-dessous
  *       .objectif-avancement : realise / cible (attendu a date), vide pour un livrable ou statut null
@@ -104,6 +105,14 @@ test.describe('Accueil : une ligne par objectif', () => {
     await expect(ligne(page, G1).locator('.objectif-phrase')).toHaveText("Séances d'orientation");
     await expect(page.locator('#accueil-erreur')).toBeHidden();
     await expect(page.locator('#accueil-vide')).toBeHidden();
+  });
+
+  test('chaque ligne affiche le projet racine', async ({ page }) => {
+    await simuler(page);
+    await ouvrir(page);
+    await expect(ligne(page, G1).locator('.objectif-projet')).toHaveText('Perso.Orientation');
+    await expect(ligne(page, G2).locator('.objectif-projet')).toHaveText('Perso.Grec');
+    await expect(ligne(page, G3).locator('.objectif-projet')).toHaveText('SRMix.US');
   });
 
   test('frequence : statut, avancement contre attendu, prochaine tache', async ({ page }) => {

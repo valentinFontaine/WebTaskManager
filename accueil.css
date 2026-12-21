@@ -6,6 +6,7 @@
 }
 .accueil-illisibles li { color: #a33; }
 .objectif-phrase { font-weight: 600; flex: 1 1 14em; }
+.objectif-projet { color: #555; font-family: monospace; font-size: 13px; background: #f0f0f0; padding: 1px 6px; border-radius: 4px; }
 .objectif-statut {
     padding: 2px 10px; border-radius: 10px; font-size: 13px; color: #fff; background: #888;
     white-space: nowrap;

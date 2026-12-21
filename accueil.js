@@ -41,6 +41,7 @@
         const li = document.createElement('li');
         li.dataset.uuid = g.uuid;
         li.appendChild(span('objectif-phrase', g.phrase));
+        li.appendChild(span('objectif-projet', g.projet || ''));
 
         const code = g.statut ? g.statut.statut : 'aucun';
         const st = span('objectif-statut', g.statut ? (LIBELLES[code] || code) : 'Fiche invalide');
