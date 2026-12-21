@@ -443,8 +443,11 @@ def analyser_plan(plan, taches, projet=None, contextes=('pro', 'perso')):
 def executer_adb(args):
     """Lance `adb` (binaire surchargeable par WTM_ADB), sans shell."""
     binaire = os.environ.get('WTM_ADB') or 'adb'
+    # shutil.which suit PATHEXT : il trouve un relais adb.cmd, que subprocess
+    # (qui ne cherche que adb.exe) ne trouverait pas seul.
+    chemin = shutil.which(binaire) or binaire
     try:
-        fini = subprocess.run([binaire, *args], capture_output=True, text=True,
+        fini = subprocess.run([chemin, *args], capture_output=True, text=True,
                               encoding='utf-8', shell=False)
     except FileNotFoundError:
         raise WtmErreur('adb introuvable ({}) : installer platform-tools ou poser WTM_ADB'

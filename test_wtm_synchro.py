@@ -271,3 +271,15 @@ class TestIntegration:
         wtm.synchro(a)                                       # plus bloque
         wtm.synchro(b)
         assert _descriptions(b) == ['deux', 'quatre', 'trois', 'un']   # sans doublon
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='relais .cmd propre a Windows')
+def test_adb_relais_cmd_trouve_par_pathext(tmp_path, monkeypatch):
+    """`adb` peut n'etre qu'un relais adb.cmd dans le PATH (pas d'adb.exe) :
+    subprocess ne le trouve pas seul, wtm doit le resoudre."""
+    (tmp_path / 'adb.cmd').write_text('@echo relais %*\r\n', encoding='ascii')
+    monkeypatch.delenv('WTM_ADB', raising=False)
+    monkeypatch.setenv('PATH', str(tmp_path) + os.pathsep + os.environ['PATH'])
+    rc, sortie, _ = wtm.executer_adb(['devices'])
+    assert rc == 0
+    assert 'relais devices' in sortie
