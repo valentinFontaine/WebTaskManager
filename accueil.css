@@ -17,7 +17,20 @@
 .objectif-statut[data-statut="en_retard"],
 .objectif-statut[data-statut="non_atteint"] { background: #c0392b; }
 .objectif-avancement { color: #444; font-size: 14px; min-width: 8em; }
-.objectif-prochaine { color: #666; font-size: 14px; flex: 1 1 12em; }
+.objectif-suite { display: flex; align-items: center; gap: 6px; flex: 1 1 12em; }
+.objectif-prochaine { color: #666; font-size: 14px; }
+button.objectif-prochaine {
+    background: none; border: 0; padding: 0; font: inherit; font-size: 14px; color: #2c5d8f;
+    text-align: left; cursor: pointer; text-decoration: underline dotted;
+}
+button.objectif-prochaine:hover { text-decoration: underline; }
+.objectif-terminer {
+    background: none; border: 1px solid #27ae60; color: #27ae60; border-radius: 50%;
+    width: 24px; height: 24px; line-height: 20px; padding: 0; cursor: pointer; flex: none;
+}
+.objectif-terminer:hover { background: #27ae60; color: #fff; }
 .objectif-sans-duree { color: #b9770e; font-size: 13px; }
 .accueil-erreur { color: #c0392b; margin: 12px 0; }
+.accueil-message { margin: 12px 0; color: #1e7d45; }
+.accueil-message.erreur { color: #c0392b; }
 .accueil-vide { margin: 12px 0; }

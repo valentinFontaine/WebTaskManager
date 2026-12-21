@@ -18,6 +18,15 @@
  *       .objectif-prochaine  : description de la prochaine tache, sinon "Aucune tâche"
  *       .objectif-sans-duree : present seulement si statut.sans_duree > 0 :
  *                              "1 tâche sans durée" / "N tâches sans durée"
+ *   - prochaine tache, si elle existe :
+ *       .objectif-prochaine est un <button> : clic -> GET /api/tasks, la tache de meme uuid
+ *       est ouverte dans la popup d'edition (task-editor.js, #task-editor-description...) ;
+ *       enregistrer (#task-editor-save) -> PUT /api/task/<uuid>/modify, puis /api/goals relu.
+ *       Tache absente de /api/tasks : message d'erreur dans #accueil-message.
+ *       button.objectif-terminer (coche) : POST /api/task/<uuid>/done sans confirmation ;
+ *       succes ({success: true}) -> /api/goals relu, #accueil-message "Tâche terminée : <desc>" ;
+ *       refus (success false ou HTTP d'erreur) -> #accueil-message avec la raison, classe .erreur.
+ *       Sans prochaine tache : ni bouton d'edition, ni .objectif-terminer.
  *   - vide              : #accueil-vide visible si aucun objectif, contient un lien vers goals.html
  *   - illisibles        : #accueil-illisibles, un <li> par fiche (phrase + erreur) ; masque si aucune
  *   - erreur            : #accueil-erreur visible avec le message si /api/goals echoue
@@ -220,5 +229,104 @@ test.describe('Accueil : une ligne par objectif', () => {
     await expect(page.locator('#accueil-erreur')).toBeVisible();
     await expect(page.locator('#accueil-erreur')).toContainText('502');
     await expect(page.locator('#accueil-objectifs li')).toHaveCount(0);
+  });
+});
+
+const TACHE_COMPLETE = {
+  uuid: ORIENTATION.prochaine.uuid, id: 12, status: 'pending',
+  description: 'Course au parc de Sceaux (depuis /api/tasks)', project: 'Perso.Orientation',
+  tags: [], urgency: 4.2, entry: '20261201T100000Z',
+};
+
+/** /api/goals renvoie successivement les jeux donnes (le dernier se repete). */
+async function simulerSuite(page, suites) {
+  const etat = { lectures: 0, dones: [], modifs: [], taches: 0 };
+  await page.route('**/api/goals', (route) => {
+    const goals = suites[Math.min(etat.lectures, suites.length - 1)];
+    etat.lectures++;
+    return route.fulfill({ json: { goals, illisibles: [] } });
+  });
+  await page.route('**/api/tasks*', (route) => {
+    etat.taches++;
+    return route.fulfill({ json: { success: true, tasks: [TACHE_COMPLETE] } });
+  });
+  await page.route('**/api/projects', (route) => route.fulfill({ json: { success: true, projects: [] } }));
+  await page.route('**/api/contexts', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/tags', (route) => route.fulfill({ json: { success: true, tags: [] } }));
+  return etat;
+}
+
+test.describe('Accueil : agir sur la prochaine tache', () => {
+  test("clic sur la prochaine tache : popup d'edition remplie depuis /api/tasks", async ({ page }) => {
+    const erreurs = [];
+    page.on('pageerror', (e) => erreurs.push(e));
+    const etat = await simulerSuite(page, [[ORIENTATION]]);
+    await ouvrir(page);
+    await ligne(page, G1).locator('button.objectif-prochaine').click();
+    await expect(page.locator('#task-editor-description')).toBeVisible();
+    await expect(page.locator('#task-editor-description')).toHaveValue(TACHE_COMPLETE.description);
+    expect(etat.taches).toBeGreaterThan(0);
+    expect(erreurs).toEqual([]);
+  });
+
+  test('enregistrer dans la popup modifie la tache puis relit les objectifs', async ({ page }) => {
+    const etat = await simulerSuite(page, [[ORIENTATION]]);
+    await page.route('**/api/task/*/modify', (route) => {
+      etat.modifs.push(route.request().url().split('/').slice(-2)[0]);
+      return route.fulfill({ json: { success: true, task: TACHE_COMPLETE } });
+    });
+    await ouvrir(page);
+    await expect(ligne(page, G1)).toBeVisible();
+    const avant = etat.lectures;
+    await ligne(page, G1).locator('button.objectif-prochaine').click();
+    await page.fill('#task-editor-description', 'Course au parc de Sceaux, 5 km');
+    await page.click('#task-editor-save');
+    await expect.poll(() => etat.modifs).toEqual([TACHE_COMPLETE.uuid]);
+    await expect.poll(() => etat.lectures).toBeGreaterThan(avant);
+  });
+
+  test('tache absente de /api/tasks : erreur visible, pas de popup', async ({ page }) => {
+    await simulerSuite(page, [[{ ...ORIENTATION, prochaine: { ...ORIENTATION.prochaine,
+      uuid: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' } }]]);
+    await ouvrir(page);
+    await ligne(page, G1).locator('button.objectif-prochaine').click();
+    await expect(page.locator('#accueil-message')).toBeVisible();
+    await expect(page.locator('#accueil-message')).toHaveClass(/erreur/);
+    await expect(page.locator('#task-editor-description')).toBeHidden();
+  });
+
+  test('coche : termine la tache, relit les objectifs, affiche la suivante', async ({ page }) => {
+    const suivante = { ...ORIENTATION, prochaine: { ...ORIENTATION.prochaine,
+      uuid: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', description: 'Acheter une boussole' } };
+    const etat = await simulerSuite(page, [[ORIENTATION], [suivante]]);
+    await page.route('**/api/task/*/done', (route) => {
+      etat.dones.push({ methode: route.request().method(), uuid: route.request().url().split('/').slice(-2)[0] });
+      return route.fulfill({ json: { success: true } });
+    });
+    await ouvrir(page);
+    await ligne(page, G1).locator('button.objectif-terminer').click();
+    await expect(ligne(page, G1).locator('.objectif-prochaine')).toHaveText('Acheter une boussole');
+    expect(etat.dones).toEqual([{ methode: 'POST', uuid: ORIENTATION.prochaine.uuid }]);
+    await expect(page.locator('#accueil-message')).toHaveText('Tâche terminée : Course au parc de Sceaux');
+    await expect(page.locator('#accueil-message')).not.toHaveClass(/erreur/);
+  });
+
+  test('coche refusee : raison affichee en erreur', async ({ page }) => {
+    await simulerSuite(page, [[ORIENTATION]]);
+    await page.route('**/api/task/*/done', (route) =>
+      route.fulfill({ json: { success: false, message: 'Taskwarrior a refusé' } }));
+    await ouvrir(page);
+    await ligne(page, G1).locator('button.objectif-terminer').click();
+    await expect(page.locator('#accueil-message')).toContainText('Taskwarrior a refusé');
+    await expect(page.locator('#accueil-message')).toHaveClass(/erreur/);
+    await expect(ligne(page, G1).locator('.objectif-prochaine')).toHaveText('Course au parc de Sceaux');
+  });
+
+  test('sans prochaine tache : ni edition ni coche', async ({ page }) => {
+    await simulerSuite(page, [[GREC]]);
+    await ouvrir(page);
+    await expect(ligne(page, G2).locator('.objectif-prochaine')).toHaveText('Aucune tâche');
+    await expect(ligne(page, G2).locator('button.objectif-prochaine')).toHaveCount(0);
+    await expect(ligne(page, G2).locator('.objectif-terminer')).toHaveCount(0);
   });
 });
