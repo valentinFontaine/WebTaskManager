@@ -2,9 +2,14 @@
 """
 Contrat des routes Objectifs (docs/objectifs.md, objectifs.py).
 
-- GET  /api/goals         : objectifs en attente (`task +goal status:pending export`).
+- GET  /api/goals         : objectifs en attente : UN `task status:pending export`,
+  dont on garde les `+goal` ; le reste sert a la prochaine tache.
   Une annotation illisible ne fait pas tomber la liste : la tache part dans
-  `illisibles` avec son erreur.
+  `illisibles` avec son erreur. Chaque objectif porte `statut`, calcule par
+  `objectifs.statut_objectif` sur les taches terminees depuis le plus ancien debut
+  (UNE commande `task status:completed end.after:<debut - 1 s> export`, omise s'il
+  n'y a que des livrables ; `end.after` est strict, mesure sur le fork 3.5.0.6).
+  Et `prochaine` : `objectifs.prochaine_tache` sur ce meme export (None si aucune).
 - POST /api/goals         : fiche invalide -> 400 {erreurs: [...]}, aucune ecriture ;
   sinon UNE commande `task import` sur un fichier UTF-8 (les accents passes en
   argument sont corrompus sous Windows, AGENTS.md section 5).
@@ -105,11 +110,11 @@ def ecritures(faux):
 
 class TestLister:
     def test_liste_les_objectifs_en_attente(self):
-        faux = FauxTaskwarrior({"+goal status:pending": [tache_objectif()]})
+        faux = FauxTaskwarrior({"status:pending": [tache_objectif()]})
         with patch("main_fastapi.run_task_command", side_effect=faux):
             r = client.get("/api/goals")
         assert r.status_code == 200, r.text
-        assert faux.commandes == ["task +goal status:pending export"]
+        assert faux.commandes[0] == "task status:pending export"
         corps = r.json()
         assert corps["illisibles"] == []
         assert len(corps["goals"]) == 1
@@ -130,7 +135,7 @@ class TestLister:
                                               "description": "goal: nature=bidon"}])
         sans = tache_objectif(uuid="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
                               description="Sans fiche", annotations=[])
-        faux = FauxTaskwarrior({"+goal status:pending": [tache_objectif(), cassee, sans]})
+        faux = FauxTaskwarrior({"status:pending": [tache_objectif(), cassee, sans]})
         with patch("main_fastapi.run_task_command", side_effect=faux):
             r = client.get("/api/goals")
         assert r.status_code == 200, r.text
@@ -142,7 +147,7 @@ class TestLister:
         assert illisibles[cassee["uuid"]]["erreur"]
 
     def test_base_vide(self):
-        faux = FauxTaskwarrior({"+goal status:pending": []})
+        faux = FauxTaskwarrior({"status:pending": []})
         with patch("main_fastapi.run_task_command", side_effect=faux):
             r = client.get("/api/goals")
         assert r.status_code == 200
@@ -262,3 +267,121 @@ class TestModifier:
             r = client.put(f"/api/goals/{G}", json=fiche(debut="20270401T000000Z"))
         assert r.status_code == 400
         assert ecritures(faux) == []
+
+
+# --- GET : statut de chaque objectif ------------------------------------------
+
+MAINTENANT = "20270201T000000Z"
+TERMINEES = "task status:completed end.after:20261231T235959Z export"
+
+
+def terminee(uuid, end, **champs):
+    base = {"uuid": uuid, "status": "completed", "description": "séance",
+            "project": "Perso.Grec", "entry": "20261201T080000Z", "end": end,
+            "estTime": "PT15M"}
+    base.update(champs)
+    return base
+
+
+def frequence(**champs):
+    base = tache_objectif(
+        uuid="cccccccc-cccc-4ccc-8ccc-cccccccccccc", description="Orientation",
+        project="Perso.Orientation", scheduled="20270104T230000Z",
+        due="20270331T215959Z",
+        annotations=[{"entry": "20261201T080000Z",
+                      "description": "goal: nature=frequency target=8 tolerance=20%"}])
+    base.update(champs)
+    return base
+
+
+def livrable(**champs):
+    base = tache_objectif(
+        uuid="dddddddd-dddd-4ddd-8ddd-dddddddddddd", description="SRMix US",
+        project="SRMix.US",
+        annotations=[{"entry": "20261201T080000Z", "description": "goal: nature=deliverable"}])
+    base.update(champs)
+    return base
+
+
+class TestStatut:
+    def lister(self, objectifs_, terminees=None, echec_terminees=False):
+        faux = FauxTaskwarrior({"status:pending": objectifs_,
+                                TERMINEES[len("task "):-len(" export")]: terminees or []})
+        if echec_terminees:
+            appel = faux
+
+            def faux(cmd):
+                return ko("boom") if cmd.startswith("task status:completed") else appel(cmd)
+            faux.commandes = appel.commandes
+        with patch("main_fastapi.run_task_command", side_effect=faux), \
+                patch("main_fastapi._horodatage_tw", return_value=MAINTENANT):
+            r = client.get("/api/goals")
+        return r, faux.commandes
+
+    def test_une_seule_commande_depuis_le_plus_ancien_debut(self):
+        # Grec debute le 01/01 a 00:00 UTC, Orientation le 04/01 : on part du 01/01 - 1 s.
+        r, commandes = self.lister([frequence(), tache_objectif()])
+        assert r.status_code == 200, r.text
+        assert commandes == ["task status:pending export", TERMINEES]
+
+    def test_statut_calcule_sur_les_terminees(self):
+        faites = [terminee("e%07d-eeee-4eee-8eee-eeeeeeeeeeee" % i, "20270110T080000Z")
+                  for i in range(3)]
+        r, _ = self.lister([tache_objectif()], faites)
+        g = r.json()["goals"][0]
+        attendu = {"statut": "en_retard", "realise": 45, "cible": 1350, "sans_duree": 0}
+        assert {k: g["statut"][k] for k in attendu} == attendu
+        assert 400 < g["statut"]["attendu"] < 500   # 31 jours sur 89 de 1350 min
+
+    def test_tache_d_un_autre_projet_ignoree(self):
+        r, _ = self.lister([tache_objectif()],
+                           [terminee("ffffffff-ffff-4fff-8fff-ffffffffffff",
+                                     "20270110T080000Z", project="Perso.Grecque")])
+        assert r.json()["goals"][0]["statut"]["realise"] == 0
+
+    def test_livrables_seuls_aucune_commande_de_plus(self):
+        r, commandes = self.lister([livrable()])
+        assert r.status_code == 200, r.text
+        assert commandes == ["task status:pending export"]
+        assert r.json()["goals"][0]["statut"]["statut"] == "non_calcule"
+
+    def test_fiche_sans_debut_statut_nul(self):
+        # Une fiche posee a la main (CLI) peut manquer de scheduled : la liste survit.
+        r, _ = self.lister([tache_objectif(scheduled=None), frequence()])
+        assert r.status_code == 200, r.text
+        par_uuid = {g["uuid"]: g for g in r.json()["goals"]}
+        assert par_uuid[G]["statut"] is None
+        assert par_uuid[frequence()["uuid"]]["statut"]["statut"] == "en_retard"
+
+    def test_echec_export_des_terminees_502(self):
+        r, _ = self.lister([tache_objectif()], echec_terminees=True)
+        assert r.status_code == 502
+
+
+# --- GET : prochaine tache de chaque objectif ---------------------------------
+
+class TestProchaine:
+    def test_prochaine_tirée_du_meme_export(self):
+        a_faire = {"uuid": "abababab-abab-4bab-8bab-abababababab", "id": 7,
+                   "status": "pending", "description": "Réserver le gymnase",
+                   "project": "Perso.Orientation.club", "urgency": 4.0,
+                   "entry": "20261201T080000Z"}
+        ailleurs = dict(a_faire, uuid="cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd",
+                        project="Pro", urgency=12.0)
+        faux = FauxTaskwarrior({"status:pending": [frequence(), a_faire, ailleurs],
+                                TERMINEES[len("task "):-len(" export")]: []})
+        with patch("main_fastapi.run_task_command", side_effect=faux), \
+                patch("main_fastapi._horodatage_tw", return_value=MAINTENANT):
+            r = client.get("/api/goals")
+        assert r.status_code == 200, r.text
+        assert [c for c in faux.commandes if "pending" in c] == ["task status:pending export"]
+        goals = r.json()["goals"]
+        assert len(goals) == 1, "seules les taches +goal sont des objectifs"
+        p = goals[0]["prochaine"]
+        assert p["uuid"] == a_faire["uuid"]
+        assert p["description"] == "Réserver le gymnase"
+        assert p["id"] == 7
+
+    def test_sans_candidate_prochaine_nulle(self):
+        r, _ = TestStatut().lister([livrable()])
+        assert r.json()["goals"][0]["prochaine"] is None

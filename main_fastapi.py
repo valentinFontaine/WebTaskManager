@@ -10,7 +10,7 @@ import os
 import re
 import tempfile
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Optional
 from contextlib import asynccontextmanager
 
@@ -1477,8 +1477,10 @@ def _importer_objectif(existante, corps):
 
 @app.get("/api/goals")
 async def lister_objectifs():
-    """Objectifs en attente. Une fiche illisible est isolee dans `illisibles`."""
-    result = run_task_command('task +goal status:pending export')
+    """Objectifs en attente, avec statut et prochaine tache. Une fiche illisible
+    est isolee dans `illisibles`. Un seul export des taches en attente sert aux
+    objectifs (+goal) et aux candidates de la prochaine tache."""
+    result = run_task_command('task status:pending export')
     if not result.success:
         raise HTTPException(status_code=502, detail=f"Erreur Taskwarrior : {result.stderr}")
     try:
@@ -1488,12 +1490,42 @@ async def lister_objectifs():
 
     goals, illisibles = [], []
     for t in taches:
+        if not objectifs.est_objectif(t):
+            continue
         try:
             goals.append(objectifs.lire_fiche(t))
         except objectifs.ErreurFiche as e:
             illisibles.append({"uuid": t.get("uuid"), "phrase": t.get("description"),
                                "erreur": str(e)})
+    _ajouter_statuts(goals)
+    maintenant = _horodatage_tw()
+    for g in goals:
+        g["prochaine"] = objectifs.prochaine_tache(g, taches, maintenant)
     return {"goals": goals, "illisibles": illisibles}
+
+
+def _ajouter_statuts(goals):
+    """Pose `statut` sur chaque fiche (objectifs.statut_objectif). Une seule
+    commande pour toutes : les terminees depuis le plus ancien debut. `end.after`
+    est strict (mesure, fork 3.5.0.6), d'ou la seconde retiree. Fiche invalide
+    (posee a la main sans debut, par ex.) : statut nul, la liste survit."""
+    calculables = [g for g in goals if not objectifs.valider_fiche(g)]
+    debuts = [g["debut"] for g in calculables if g["nature"] != "deliverable"]
+    terminees = []
+    if debuts:
+        depuis = (datetime.strptime(min(debuts), '%Y%m%dT%H%M%SZ')
+                  - timedelta(seconds=1)).strftime('%Y%m%dT%H%M%SZ')
+        result = run_task_command(f'task status:completed end.after:{depuis} export')
+        if not result.success:
+            raise HTTPException(status_code=502, detail=f"Erreur Taskwarrior : {result.stderr}")
+        try:
+            terminees = json.loads(result.stdout) if result.stdout.strip() else []
+        except json.JSONDecodeError:
+            raise HTTPException(status_code=502, detail="Export Taskwarrior illisible")
+    maintenant = _horodatage_tw()
+    for g in goals:
+        g["statut"] = (objectifs.statut_objectif(g, terminees, maintenant)
+                       if g in calculables else None)
 
 
 @app.post("/api/goals")

@@ -129,6 +129,11 @@ Une bascule entre **contextes actifs** (par défaut) et **tout**.
 
 Prochaine tâche d'un objectif : la tâche planifiée (`scheduled`) sur le moment, posée en revue hebdo. À défaut,
 la plus urgente au sens de Taskwarrior dans le projet de l'objectif. Pas le solveur.
+Précisé le 2026-12-21 (contrat `test_objectifs_prochaine.py`) : candidates = tâches en attente du sous-arbre,
+hors `+goal`, hors sommeil (`wait` futur), hors bloquées ; « sur le moment » = `scheduled` ≤ maintenant (une
+date sans heure tombe à minuit, donc compte dès le matin) ; entre plusieurs, la plus anciennement planifiée
+(ce qui a glissé passe d'abord), à égalité la plus urgente. `GET /api/goals` renvoie `statut` et `prochaine`
+pour chaque objectif.
 
 Ajout rapide : sans aucun champ obligatoire. On peut rattacher la tâche à un objectif dès la création via la
 popup d'édition existante, sans y être obligé.

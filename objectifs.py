@@ -284,3 +284,27 @@ def statut_objectif(fiche, taches, maintenant):
         statut = "en_retard"
     return {"statut": statut, "realise": realise, "attendu": attendu,
             "cible": cible, "sans_duree": sans_duree}
+
+
+def prochaine_tache(fiche, taches, maintenant):
+    """Prochaine tache de l'objectif (contrat test_objectifs_prochaine.py) :
+    planifiee echue la plus ancienne, sinon la plus urgente. Pas le solveur."""
+    en_attente = {t.get("uuid") for t in taches if t.get("status") == "pending"}
+    candidates = [
+        t for t in taches
+        if t.get("status") == "pending"
+        and TAG not in (t.get("tags") or [])
+        and _dans_le_projet(t.get("project"), fiche["projet"])
+        and not (t.get("wait") and t["wait"] > maintenant)
+        and not any(d in en_attente for d in (t.get("depends") or []))
+    ]
+    if not candidates:
+        return None
+    # Dates Taskwarrior UTC de meme format : l'ordre lexical est l'ordre du temps.
+    echues = [t for t in candidates if t.get("scheduled") and t["scheduled"] <= maintenant]
+    if echues:
+        choix = min(echues, key=lambda t: (t["scheduled"], -(t.get("urgency") or 0)))
+    else:
+        choix = max(candidates, key=lambda t: t.get("urgency") or 0)
+    return {k: choix.get(k) for k in
+            ("uuid", "id", "description", "project", "scheduled", "due", "urgency")}
