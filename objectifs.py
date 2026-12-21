@@ -6,12 +6,16 @@ annotation ASCII reecrite en entier a chaque modification :
 
     goal: nature=frequency target=10 tolerance=20% slots=sat-13:00-17:00
 
-Contrat : test_objectifs.py (docs/objectifs.md, docs/tags.md).
+Statut d'un objectif contre ses taches terminees : statut_objectif.
+
+Contrats : test_objectifs.py, test_objectifs_statut.py (docs/objectifs.md,
+docs/tags.md).
 """
 
 import copy
 import re
 import uuid as _uuid
+from datetime import datetime, timezone
 
 PREFIXE = "goal:"
 TAG = "goal"
@@ -213,3 +217,70 @@ def tache_pour_import(existante, fiche, maintenant, uuid=None):
         if not (a.get("description") or "").startswith(PREFIXE)
     ] + [{"entry": maintenant, "description": ecrire_annotation(fiche)}]
     return tache
+
+
+# --- statut -----------------------------------------------------------------------
+
+_DUREE_RE = re.compile(r"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$")
+
+
+def _date(texte):
+    return datetime.strptime(texte, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+
+
+def _minutes(duree):
+    """Duree ISO 8601 de Taskwarrior (PT1H30M, P1D...) en minutes, ou None."""
+    m = _DUREE_RE.match(duree or "")
+    if not m or duree in ("P", "PT") or duree.endswith("T"):
+        return None
+    j, h, mi, s = (int(x or 0) for x in m.groups())
+    return j * 1440 + h * 60 + mi + s / 60
+
+
+def _dans_le_projet(projet, racine):
+    return bool(projet) and (projet == racine or projet.startswith(racine + "."))
+
+
+def statut_objectif(fiche, taches, maintenant):
+    nature, cible = fiche["nature"], fiche.get("cible")
+    if nature == "deliverable":
+        return {"statut": "non_calcule", "realise": None, "attendu": None,
+                "cible": None, "sans_duree": 0}
+
+    debut, fin, now = _date(fiche["debut"]), _date(fiche["fin"]), _date(maintenant)
+    borne = min(fin, now)
+    realise, sans_duree = 0, 0
+    for t in taches:
+        if (t.get("status") != "completed" or TAG in (t.get("tags") or [])
+                or not _dans_le_projet(t.get("project"), fiche["projet"])
+                or not t.get("end")):
+            continue
+        end = _date(t["end"])
+        if not (debut <= end < fin and end <= now):
+            continue
+        if nature == "frequency":
+            realise += 1
+        else:
+            minutes = _minutes(t.get("estTime"))
+            if minutes is None:
+                sans_duree += 1
+            else:
+                realise += minutes
+    if realise == int(realise):
+        realise = int(realise)
+
+    part = (borne - debut).total_seconds() / (fin - debut).total_seconds()
+    attendu = cible * max(0.0, min(1.0, part))
+
+    if now < debut:
+        statut = "non_commence"
+    elif now >= fin:
+        statut = "atteint" if realise >= cible else "non_atteint"
+    elif realise >= attendu:
+        statut = "a_l_heure"
+    elif realise * 100 >= attendu * (100 - fiche["tolerance"]):
+        statut = "a_risque"
+    else:
+        statut = "en_retard"
+    return {"statut": statut, "realise": realise, "attendu": attendu,
+            "cible": cible, "sans_duree": sans_duree}

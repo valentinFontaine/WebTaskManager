@@ -1,6 +1,6 @@
 # Objectifs : conception
 
-Statut : conception validée le 2026-12-18, rien d'implémenté.
+Statut : conception validée le 2026-12-18 ; lot 1 (fiche, liste, création, MCP) et statut fréquence/temps implémentés.
 Ce document fixe le **pourquoi** et les **décisions**. Les tests feront office de spécification détaillée.
 
 ## Pourquoi
@@ -60,8 +60,16 @@ le code le lise (AGENTS.md §6). Représentation : voir « Décisions techniques
 - **Livrable** : *à l'heure* si le solveur termine la dernière tâche avant l'échéance, *à risque* si la marge
   passe sous une semaine, *hors délai* sinon. Tant que le solveur n'a pas été validé : **« non calculé »**,
   jamais un statut inventé.
-- **Fréquence, temps** : réalisé contre prorata à date, avec la tolérance de l'objectif. Seuil indicatif :
-  75 %, à ajuster à l'usage.
+- **Fréquence, temps** : réalisé contre prorata à date, avec la tolérance de l'objectif (décidé le
+  2026-12-21, contrat `test_objectifs_statut.py`) :
+  - attendu = cible × part écoulée de la période, linéaire ;
+  - *à l'heure* si réalisé ≥ attendu, *à risque* si réalisé ≥ attendu × (1 − tolérance), *en retard* sinon ;
+  - avant le début : *non commencé* ; à partir de la fin : *atteint* si réalisé ≥ cible, *non atteint*
+    sinon (la tolérance ne sert qu'en cours de route) ;
+  - comptent les tâches terminées du sous-arbre du projet dont la date de fin tombe dans [début, fin[,
+    la tâche `+goal` exclue ;
+  - temps : on additionne l'`estTime` des tâches terminées, faute de temps réel saisi ; une tâche sans
+    durée lisible compte 0 et est signalée.
 
 ### Renouvellement
 
