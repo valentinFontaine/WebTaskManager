@@ -21,10 +21,11 @@
 #     C'est la mesure de l'inconnue 4 (survie a une journee d'Android).
 #
 # Restauration : un pair qui a synchronise APRES l'instantane restaure doit etre repris
-# (`wtm reprise` sur le PC : export -> base neuve -> sync -> import -> sync). S'il a des
-# modifications locales, `task sync` echoue (« 410 Gone ») ; s'il n'en a pas, il
-# synchronise SANS ERREUR et diverge en silence (constate le 2026-12-21). Ne pas attendre
-# l'erreur : reprendre chaque pair concerne. D'ou l'interet d'instantanes frequents.
+# (`wtm reprise` sur le PC : export -> base neuve -> sync -> import -> sync). Par HTTP,
+# `task sync` echoue en « 410 Gone », avec ou sans modification locale (mesure reelle du
+# 2026-12-21). Avec un serveur local en fichier (tests seulement), un pair sans modification
+# locale synchronise sans erreur et diverge en silence. Reprendre chaque pair concerne
+# sans attendre l'erreur. D'ou l'interet d'instantanes frequents.
 
 set -euo pipefail
 
@@ -175,7 +176,7 @@ restaurer() {
     cp "$src" "$BASE"
     journal "base restauree depuis $src"
     echo "Base restauree. Tout pair ayant synchronise apres cet instantane doit etre repris (wtm reprise),"
-    echo "meme s'il ne signale aucune erreur : sans modification locale, il diverge en silence."
+    echo "(par HTTP, il echoue en 410 Gone ; le reprendre meme s'il ne signale rien)."
 }
 
 case "${1:-}" in
