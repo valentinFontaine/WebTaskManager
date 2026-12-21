@@ -13,7 +13,12 @@
  *   - formulaire           : #objectif-form
  *       #objectif-phrase (texte), #objectif-nature (select : deliverable/frequency/time),
  *       #objectif-cible (nombre ; en HEURES pour la nature time, decimales permises),
- *       #objectif-tolerance (nombre, %), #objectif-debut / #objectif-fin (input type=date),
+ *       #objectif-tolerance (nombre, %),
+ *       #objectif-debut / #objectif-fin : champs TEXTE jj/mm/aaaa (un input type=date suit la
+ *       langue du navigateur : 02/04/2027 tape dans un Chrome anglais donnait le 4 fevrier) ;
+ *       a cote, bouton .objectif-calendrier qui ouvre #objectif-debut-calendrier /
+ *       #objectif-fin-calendrier (input type=date) ; choisir une date remplit le champ texte.
+ *       Date illisible ou impossible (31/02) : erreur dans #objectif-erreurs, rien envoye.
  *       #objectif-projet (texte, datalist depuis /api/projects)
  *       creneaux : #objectif-creneau-ajouter ajoute une ligne .objectif-creneau dans
  *       #objectif-creneaux ; chaque ligne : select.creneau-jour (mon..sun),
@@ -29,7 +34,8 @@
  */
 const { test, expect } = require('@playwright/test');
 
-test.use({ timezoneId: 'Europe/Paris' });
+// Locale anglaise volontaire : c'est la configuration qui inversait jour et mois.
+test.use({ timezoneId: 'Europe/Paris', locale: 'en-US' });
 test.describe.configure({ mode: 'parallel' });
 
 const G1 = '11111111-1111-4111-8111-111111111111';
@@ -128,7 +134,7 @@ test.describe('Page Objectifs', () => {
     await expect(page.locator('#objectif-phrase')).toHaveValue('');
     await remplir(page, {
       phrase: "Séances d'orientation", nature: 'frequency', cible: '8', tolerance: '20',
-      debut: '2027-01-01', fin: '2027-03-31', projet: 'Perso.Orientation',
+      debut: '01/01/2027', fin: '31/03/2027', projet: 'Perso.Orientation',
     });
     await page.click('#objectif-creneau-ajouter');
     const ligne = page.locator('#objectif-creneaux .objectif-creneau').last();
@@ -158,7 +164,7 @@ test.describe('Page Objectifs', () => {
     await page.click('#objectif-nouveau');
     await remplir(page, {
       phrase: 'Grec', nature: 'time', cible: '22.5', tolerance: '25',
-      debut: '2027-01-01', fin: '2027-03-31', projet: 'Perso.Grec',
+      debut: '01/01/2027', fin: '31/03/2027', projet: 'Perso.Grec',
     });
     await page.click('#objectif-enregistrer');
     await expect.poll(() => etat.posts.length).toBe(1);
@@ -173,7 +179,7 @@ test.describe('Page Objectifs', () => {
     await remplir(page, { nature: 'frequency', cible: '5', tolerance: '10' });
     await remplir(page, {
       phrase: 'SRMix US livré', nature: 'deliverable',
-      debut: '2027-01-01', fin: '2027-03-31', projet: 'SRMix.US',
+      debut: '01/01/2027', fin: '31/03/2027', projet: 'SRMix.US',
     });
     await expect(page.locator('#objectif-cible')).toBeHidden();
     await expect(page.locator('#objectif-tolerance')).toBeHidden();
@@ -194,7 +200,7 @@ test.describe('Page Objectifs', () => {
     await page.click('#objectif-nouveau');
     await remplir(page, {
       phrase: 'x', nature: 'frequency', cible: '3', tolerance: '0',
-      debut: '2027-01-01', fin: '2027-03-31', projet: 'Perso.Grec',
+      debut: '01/01/2027', fin: '31/03/2027', projet: 'Perso.Grec',
     });
     await page.click('#objectif-enregistrer');
     await expect.poll(() => etat.posts.length).toBe(1);
@@ -212,7 +218,7 @@ test.describe('Page Objectifs', () => {
     await page.click('#objectif-nouveau');
     await remplir(page, {
       phrase: 'Grec', nature: 'frequency', cible: '3', tolerance: '20',
-      debut: '2027-01-01', fin: '2027-03-31', projet: 'Perso.Grec',
+      debut: '01/01/2027', fin: '31/03/2027', projet: 'Perso.Grec',
     });
     await page.click('#objectif-enregistrer');
     await expect.poll(() => etat.posts.length).toBe(1);
@@ -229,8 +235,8 @@ test.describe('Page Objectifs', () => {
     await expect(page.locator('#objectif-nature')).toHaveValue('frequency');
     await expect(page.locator('#objectif-cible')).toHaveValue('8');
     await expect(page.locator('#objectif-tolerance')).toHaveValue('20');
-    await expect(page.locator('#objectif-debut')).toHaveValue('2027-01-01');
-    await expect(page.locator('#objectif-fin')).toHaveValue('2027-03-31');
+    await expect(page.locator('#objectif-debut')).toHaveValue('01/01/2027');
+    await expect(page.locator('#objectif-fin')).toHaveValue('31/03/2027');
     await expect(page.locator('#objectif-projet')).toHaveValue('Perso.Orientation');
     const ligne = page.locator('#objectif-creneaux .objectif-creneau');
     await expect(ligne).toHaveCount(1);
@@ -268,10 +274,49 @@ test.describe('Page Objectifs', () => {
     await expect(page.locator('#objectif-phrase')).toHaveValue('');
     await remplir(page, {
       phrase: 'Autre', nature: 'frequency', cible: '2', tolerance: '50',
-      debut: '2027-01-01', fin: '2027-03-31', projet: 'Perso.Grec',
+      debut: '01/01/2027', fin: '31/03/2027', projet: 'Perso.Grec',
     });
     await page.click('#objectif-enregistrer');
     await expect.poll(() => etat.posts.length).toBe(1);
     expect(etat.puts).toHaveLength(0);
+  });
+
+  test('date tapee jj/mm/aaaa : 02/04/2027 est le 2 avril, pas le 4 fevrier', async ({ page }) => {
+    const etat = await simuler(page);
+    await ouvrir(page);
+    await page.click('#objectif-nouveau');
+    await remplir(page, {
+      phrase: 'Grec', nature: 'frequency', cible: '2', tolerance: '50',
+      debut: '01/01/2027', fin: '02/04/2027', projet: 'Perso.Grec',
+    });
+    await page.click('#objectif-enregistrer');
+    await expect.poll(() => etat.posts.length).toBe(1);
+    expect(etat.posts[0].fin).toBe('20270401T220000Z');  // 2 avril, minuit a Paris (CEST)
+  });
+
+  test('date impossible : erreur a l\'ecran, rien envoye', async ({ page }) => {
+    const etat = await simuler(page);
+    await ouvrir(page);
+    await page.click('#objectif-nouveau');
+    await remplir(page, {
+      phrase: 'Grec', nature: 'frequency', cible: '2', tolerance: '50',
+      debut: '01/01/2027', fin: '31/02/2027', projet: 'Perso.Grec',
+    });
+    await page.click('#objectif-enregistrer');
+    await expect(page.locator('#objectif-erreurs li')).toHaveCount(1);
+    await expect(page.locator('#objectif-erreurs li')).toContainText('jj/mm/aaaa');
+    await expect(page.locator('#objectif-form')).toBeVisible();
+    expect(etat.posts).toHaveLength(0);
+  });
+
+  test('calendrier : la date choisie remplit le champ texte', async ({ page }) => {
+    await simuler(page);
+    await ouvrir(page);
+    await page.click('#objectif-nouveau');
+    await expect(page.locator('#objectif-form .objectif-calendrier')).toHaveCount(2);
+    await page.fill('#objectif-fin-calendrier', '2027-04-02');
+    await expect(page.locator('#objectif-fin')).toHaveValue('02/04/2027');
+    await page.fill('#objectif-debut-calendrier', '2027-01-01');
+    await expect(page.locator('#objectif-debut')).toHaveValue('01/01/2027');
   });
 });

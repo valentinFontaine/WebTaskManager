@@ -43,10 +43,18 @@
             <input type="number" id="objectif-tolerance" step="1" min="1" max="99">
         </label>
         <label>Début
-            <input type="date" id="objectif-debut">
+            <span class="objectif-date">
+                <input type="text" id="objectif-debut" placeholder="jj/mm/aaaa" inputmode="numeric" autocomplete="off">
+                <button type="button" class="objectif-calendrier" data-cible="objectif-debut" title="Choisir dans le calendrier" aria-label="Calendrier (début)">&#128197;</button>
+                <input type="date" id="objectif-debut-calendrier" class="objectif-calendrier-natif" tabindex="-1" aria-hidden="true">
+            </span>
         </label>
         <label>Fin
-            <input type="date" id="objectif-fin">
+            <span class="objectif-date">
+                <input type="text" id="objectif-fin" placeholder="jj/mm/aaaa" inputmode="numeric" autocomplete="off">
+                <button type="button" class="objectif-calendrier" data-cible="objectif-fin" title="Choisir dans le calendrier" aria-label="Calendrier (fin)">&#128197;</button>
+                <input type="date" id="objectif-fin-calendrier" class="objectif-calendrier-natif" tabindex="-1" aria-hidden="true">
+            </span>
         </label>
         <label>Projet
             <input type="text" id="objectif-projet" list="objectif-projets" autocomplete="off">

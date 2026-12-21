@@ -17,3 +17,11 @@
 .objectif-erreurs { color: #c0392b; margin: 0; padding-left: 18px; }
 .objectif-erreurs:empty { display: none; }
 .objectif-actions { display: flex; gap: 8px; }
+/* Date en texte jj/mm/aaaa (un input type=date suit la langue du navigateur) ; le
+   calendrier natif reste disponible, invisible, ouvert par le bouton. */
+.objectif-date { position: relative; display: flex; gap: 4px; align-items: center; }
+.objectif-date input[type="text"] { width: 9em; }
+.objectif-calendrier-natif {
+    position: absolute; left: 0; bottom: 0; width: 1px; height: 1px;
+    opacity: 0; border: 0; padding: 0; pointer-events: none;
+}

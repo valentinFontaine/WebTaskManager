@@ -11,21 +11,35 @@
 
     function pad(n, l = 2) { return String(n).padStart(l, '0'); }
 
-    // « 2027-01-01 » -> minuit local -> « 20261231T230000Z » (UTC).
-    function dateVersTw(valeur) {
-        if (!valeur) return null;
-        const [a, m, j] = valeur.split('-').map(Number);
+    // Saisie « 02/04/2027 » (jj/mm/aaaa) -> Date a minuit local ; null si illisible ou
+    // impossible (31/02). Un input type=date suivrait la langue du navigateur (mm/jj).
+    function lireDate(texte) {
+        const r = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((texte || '').trim());
+        if (!r) return null;
+        const [j, m, a] = [+r[1], +r[2], +r[3]];
         const d = new Date(a, m - 1, j, 0, 0, 0);
+        if (d.getFullYear() !== a || d.getMonth() !== m - 1 || d.getDate() !== j) return null;
+        return d;
+    }
+
+    function texteDate(d) {
+        return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${pad(d.getFullYear(), 4)}`;
+    }
+
+    // « 02/04/2027 » -> minuit local -> « 20270401T220000Z » (UTC) ; vide -> null.
+    function dateVersTw(valeur) {
+        const d = lireDate(valeur);
+        if (!d) return null;
         return `${pad(d.getUTCFullYear(), 4)}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}` +
                `T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
     }
 
-    // « 20261231T230000Z » -> date locale « 2027-01-01 ».
+    // « 20261231T230000Z » -> date locale « 01/01/2027 ».
     function twVersDate(tw) {
         const r = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(tw || '');
         if (!r) return '';
         const d = new Date(Date.UTC(+r[1], +r[2] - 1, +r[3], +r[4], +r[5], +r[6]));
-        return `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+        return texteDate(d);
     }
 
     function nombreOuNull(valeur) {
@@ -174,6 +188,10 @@
 
     async function enregistrer() {
         afficherErreurs([]);
+        const illisibles = [['objectif-debut', 'Début'], ['objectif-fin', 'Fin']]
+            .filter(([id]) => $(id).value.trim() && !lireDate($(id).value))
+            .map(([, nom]) => `${nom} : date attendue au format jj/mm/aaaa.`);
+        if (illisibles.length) { afficherErreurs(illisibles); return; }
         const url = uuidEdite ? `/api/goals/${encodeURIComponent(uuidEdite)}` : '/api/goals';
         try {
             const r = await fetch(url, {
@@ -216,6 +234,21 @@
     $('objectif-enregistrer').addEventListener('click', enregistrer);
     $('objectif-nature').addEventListener('change', majNature);
     $('objectif-creneau-ajouter').addEventListener('click', () => ajouterCreneau(null));
+    for (const bouton of document.querySelectorAll('.objectif-calendrier')) {
+        const champ = $(bouton.dataset.cible);
+        const natif = $(bouton.dataset.cible + '-calendrier');
+        const recopier = () => {
+            const r = /^(\d{4})-(\d{2})-(\d{2})$/.exec(natif.value);
+            if (r) champ.value = `${r[3]}/${r[2]}/${r[1]}`;
+        };
+        natif.addEventListener('input', recopier);
+        natif.addEventListener('change', recopier);
+        bouton.addEventListener('click', () => {
+            const d = lireDate(champ.value);
+            natif.value = d ? `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : '';
+            try { natif.showPicker(); } catch { natif.focus(); }
+        });
+    }
 
     majNature();
     chargerProjets();
