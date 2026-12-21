@@ -1,0 +1,22 @@
+[hidden] { display: none !important; }
+.accueil-objectifs, .accueil-illisibles { list-style: none; padding: 0; margin: 12px 0 16px; }
+.accueil-objectifs li, .accueil-illisibles li {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+    padding: 8px 10px; border-bottom: 1px solid #ddd;
+}
+.accueil-illisibles li { color: #a33; }
+.objectif-phrase { font-weight: 600; flex: 1 1 14em; }
+.objectif-statut {
+    padding: 2px 10px; border-radius: 10px; font-size: 13px; color: #fff; background: #888;
+    white-space: nowrap;
+}
+.objectif-statut[data-statut="a_l_heure"],
+.objectif-statut[data-statut="atteint"] { background: #27ae60; }
+.objectif-statut[data-statut="a_risque"] { background: #e67e22; }
+.objectif-statut[data-statut="en_retard"],
+.objectif-statut[data-statut="non_atteint"] { background: #c0392b; }
+.objectif-avancement { color: #444; font-size: 14px; min-width: 8em; }
+.objectif-prochaine { color: #666; font-size: 14px; flex: 1 1 12em; }
+.objectif-sans-duree { color: #b9770e; font-size: 13px; }
+.accueil-erreur { color: #c0392b; margin: 12px 0; }
+.accueil-vide { margin: 12px 0; }

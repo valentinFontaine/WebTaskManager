@@ -56,6 +56,7 @@
     const SAISIE_DELAI = 150;
 
     const PAGES = [
+        { id: 'accueil',  href: '/accueil.html',          label: 'Accueil'  },
         { id: 'tasks',    href: '/',                      label: 'List'     },
         { id: 'kanban',   href: '/kanban.html',           label: 'Kanban'   },
         { id: 'calendar', href: '/calendar-planner.html', label: 'Calendar' },
@@ -117,6 +118,7 @@
     // ── Helpers ───────────────────────────────────────────────────────────────
     function activePage() {
         const p = window.location.pathname;
+        if (p.endsWith('accueil.html'))          return 'accueil';
         if (p.endsWith('kanban.html'))           return 'kanban';
         if (p.endsWith('calendar-planner.html')) return 'calendar';
         if (p.endsWith('graphe.html'))           return 'graphe';
