@@ -565,3 +565,78 @@ class TestRetoucheMemeSeconde:
         with pytest.raises(wtm.WtmErreur, match='Alpha'):
             mcp_tw.annuler_lot(base, etat, lot)
         assert par_desc(base, 'Alpha')['estTime'] == 'PT3H'
+
+
+# ---------------------------------------------------------------- objectifs (+goal)
+
+FICHE_OK = 'goal: nature=frequency target=10 tolerance=10% slots=sat-13:00-17:00'
+
+
+def objectif(**champs):
+    op = {'op': 'creer', 'description': 'Courir 10 fois', 'project': 'Maison',
+          'tags': ['perso', 'goal'], 'scheduled': '2027-01-01', 'due': '2027-04-01',
+          'annotations': [FICHE_OK]}
+    op.update(champs)
+    return op
+
+
+@pytest.fixture
+def base_objectif(base):
+    """La base, plus un objectif valide « Lire 12 livres »."""
+    task_brut(base, 'add', 'Lire 12 livres', 'project:Maison', '+perso', '+goal',
+              'scheduled:2027-01-01', 'due:2027-04-01')
+    lire = par_desc(base, 'Lire 12 livres')
+    task_brut(base, lire['uuid'], 'annotate',
+              'goal: nature=frequency target=12 tolerance=20%')
+    return base
+
+
+class TestObjectifs:
+    """Le serveur MCP n'ecrit pas de fiche d'objectif que `objectifs.py` ne relirait pas :
+    meme regle que les routes /api/goals (une fiche invalide n'est jamais ecrite)."""
+
+    def test_objectif_valide_fige(self, base, etat):
+        id_du_lot(proposer(base, etat, objectif()))
+
+    @pytest.mark.parametrize('champs', [
+        {'annotations': ['goal: nature=frequenc target=10 tolerance=10%']},   # nature
+        {'annotations': ['goal: nature=frequency target=dix tolerance=10%']},  # target
+        {'annotations': ['goal: nature=frequency target=10 tolerance=0%']},    # tolerance
+        {'annotations': ['goal: nature=deliverable target=3']},                # livrable chiffre
+        {'annotations': []},                                                   # fiche absente
+        {'scheduled': '2027-05-01'},                                           # debut > fin
+        {'due': None},                                                         # fin absente
+    ])
+    def test_fiche_invalide_bloque_a_la_creation(self, base, etat, champs):
+        op = {k: v for k, v in {**objectif(), **champs}.items() if v is not None}
+        resume = proposer(base, etat, op)
+        assert 'Bloquants' in resume and 'objectif' in resume
+        assert not re.search(r'Lot L-[0-9a-z]+', resume)
+
+    def test_annotation_goal_sur_une_tache_qui_n_est_pas_un_objectif(self, base, etat):
+        alpha = par_desc(base, 'Alpha')
+        resume = proposer(base, etat, {'op': 'annoter', 'uuid': alpha['uuid'],
+                                       'texte': FICHE_OK})
+        assert 'Bloquants' in resume and 'objectif' in resume
+
+    def test_annotation_goal_malformee_sur_un_objectif(self, base_objectif, etat):
+        lire = par_desc(base_objectif, 'Lire 12 livres')
+        resume = proposer(base_objectif, etat, {'op': 'annoter', 'uuid': lire['uuid'],
+                                                'texte': 'goal: nature=frequency target=12'})
+        assert 'Bloquants' in resume and 'objectif' in resume
+
+    def test_modifier_la_fin_avant_le_debut_bloque(self, base_objectif, etat):
+        lire = par_desc(base_objectif, 'Lire 12 livres')
+        resume = proposer(base_objectif, etat, {'op': 'modifier', 'uuid': lire['uuid'],
+                                                'due': '2026-12-25'})
+        assert 'Bloquants' in resume and 'objectif' in resume
+
+    def test_nouvelle_fiche_valide_appliquee_et_relue(self, base_objectif, etat):
+        """Une fiche reecrite par `annoter` : la plus recente fait foi (objectifs.lire_fiche)."""
+        import objectifs
+        lire = par_desc(base_objectif, 'Lire 12 livres')
+        lot = proposer_et_figer(base_objectif, etat, {
+            'op': 'annoter', 'uuid': lire['uuid'],
+            'texte': 'goal: nature=frequency target=15 tolerance=20%'})
+        mcp_tw.appliquer_lot(base_objectif, etat, lot)
+        assert objectifs.lire_fiche(par_desc(base_objectif, 'Lire 12 livres'))['cible'] == 15

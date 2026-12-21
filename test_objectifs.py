@@ -179,6 +179,17 @@ def test_lire_fiche_prend_l_annotation_la_plus_recente():
     assert f["creneaux"] == [{"jour": "sat", "debut": "13:00", "fin": "17:00"}]
 
 
+def test_lire_fiche_a_egalite_de_date_la_derniere_ajoutee_fait_foi():
+    """`entry` est a la seconde : une fiche reecrite par le serveur MCP dans la meme
+    seconde que la precedente doit quand meme l'emporter (ordre d'ajout)."""
+    meme = "20261210T080000Z"
+    t = tache_objectif(annotations=[
+        {"entry": meme, "description": "goal: nature=frequency target=8 tolerance=25%"},
+        {"entry": meme, "description": "goal: nature=frequency target=10 tolerance=20%"},
+    ])
+    assert objectifs.lire_fiche(t)["cible"] == 10
+
+
 def test_lire_fiche_sans_annotation_goal():
     t = tache_objectif(annotations=[])
     with pytest.raises(ErreurFiche):

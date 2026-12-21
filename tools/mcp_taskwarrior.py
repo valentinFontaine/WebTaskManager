@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import wtm  # noqa: E402  (en premier : il met la racine du depot dans sys.path)
 import decoupage  # noqa: E402
+import objectifs  # noqa: E402
 from wtm import WtmErreur  # noqa: E402
 
 FORMAT_UTC = '%Y%m%dT%H%M%SZ'
@@ -466,6 +467,11 @@ def _normaliser_operation(op, taches, crees, bloquants, avertissements, ctx):
     if not set(projetee.get('tags') or []) & {'pro', 'perso'}:
         bloque('tâche sans contexte : ni pro ni perso après l\'opération')
         return None
+    nouvelles = norm.get('annotations') or ([norm['texte']] if nom == 'annoter' else [])
+    erreur = _erreur_objectif(projetee, nouvelles)
+    if erreur:
+        bloque('objectif : ' + erreur)
+        return None
 
     # Avertissements.
     connus = ctx['tags_connus']
@@ -512,6 +518,27 @@ def _normaliser_operation(op, taches, crees, bloquants, avertissements, ctx):
     elif nom == 'annoter':
         ligne['changements'] = [('annotation', '', norm['texte'])]
     return norm, ligne
+
+
+def _erreur_objectif(tache, nouvelles):
+    """Rend l'erreur de fiche d'objectif d'une tache projetee, ou None. `nouvelles` : les
+    annotations que l'operation ajoute (chacune `goal:` doit etre lisible seule)."""
+    for texte in nouvelles:
+        if texte.startswith(objectifs.PREFIXE):
+            if not objectifs.est_objectif(tache):
+                return 'annotation {} sur une tâche sans +{}'.format(
+                    objectifs.PREFIXE, objectifs.TAG)
+            try:
+                objectifs.lire_annotation(texte)
+            except objectifs.ErreurFiche as exc:
+                return 'fiche illisible ({})'.format(exc)
+    if not objectifs.est_objectif(tache):
+        return None
+    try:
+        fiche = objectifs.lire_fiche(tache)
+    except objectifs.ErreurFiche as exc:
+        return 'fiche illisible ({})'.format(exc)
+    return ' '.join(objectifs.valider_fiche(fiche)) or None
 
 
 def _valider(taches, operations):

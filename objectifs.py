@@ -172,7 +172,8 @@ def lire_fiche(tache):
                    if (a.get("description") or "").startswith(PREFIXE)]
     if not annotations:
         raise ErreurFiche("aucune annotation %r" % PREFIXE)
-    derniere = max(annotations, key=lambda a: a.get("entry") or "")
+    # A egalite de date (entry est a la seconde), la derniere ajoutee fait foi.
+    derniere = max(reversed(annotations), key=lambda a: a.get("entry") or "")
     fiche = {
         "uuid": tache.get("uuid"),
         "phrase": tache.get("description"),
