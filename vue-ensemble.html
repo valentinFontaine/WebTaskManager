@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vue d'ensemble</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="nav.js"></script>
+    <link rel="stylesheet" href="champ-projets.css">
+    <link rel="stylesheet" href="vue-ensemble.css">
+</head>
+<body>
+<div class="container" id="vue-page">
+    <header>
+        <div class="header-content">
+            <h1>Vue d'ensemble <span id="vue-date" class="vue-date"></span></h1>
+        </div>
+    </header>
+
+    <div class="vue-reglages">
+        <div class="champ-projets">
+            <label for="vue-projets-saisie">Projets</label>
+            <div class="champ-projets-boite">
+                <span id="vue-projets-puces" class="champ-projets-puces"></span>
+                <input type="text" id="vue-projets-saisie" class="champ-projets-saisie" autocomplete="off" placeholder="Ajouter un projet…">
+            </div>
+            <ul id="vue-projets-suggestions" class="champ-projets-suggestions" hidden></ul>
+        </div>
+        <div class="vue-champ-cible">
+            <label for="vue-cible">Jusqu'à</label>
+            <select id="vue-cible"></select>
+        </div>
+    </div>
+
+    <p id="vue-erreur" class="vue-erreur" role="alert" hidden></p>
+    <p id="vue-vide" hidden>Aucune tâche en attente dans ce périmètre.</p>
+
+    <div id="vue-contenu" hidden>
+        <div class="vue-indicateurs">
+            <div class="vue-carte" id="vue-fin"></div>
+            <div class="vue-carte" id="vue-reste"></div>
+            <div class="vue-carte" id="vue-depassees"></div>
+            <div class="vue-carte" id="vue-intenables"></div>
+        </div>
+
+        <section>
+            <h2>Où en est chaque projet</h2>
+            <p class="vue-legende"><span><i class="vue-pastille vue-fait"></i>Terminées</span><span><i class="vue-pastille vue-restant"></i>Restantes</span></p>
+            <div id="vue-projets"></div>
+        </section>
+
+        <section>
+            <h2>Chemin critique, si tout démarre aujourd'hui</h2>
+            <p class="vue-legende">
+                <span><i class="vue-pastille" data-genre="moi"></i>Moi</span>
+                <span><i class="vue-pastille" data-genre="interne"></i>Service interne</span>
+                <span><i class="vue-pastille" data-genre="fournisseur"></i>Fournisseur</span>
+                <span><i class="vue-pastille" data-genre="inconnu"></i>Tiers à préciser</span>
+                <span id="vue-legende-echeance"><i class="vue-trait"></i>Échéance</span>
+            </p>
+            <div id="vue-frise"></div>
+            <p id="vue-essai-aide" class="vue-note">Cliquer sur une barre pour essayer un autre délai.</p>
+            <div id="vue-essai" class="vue-essai" hidden>
+                <label for="vue-essai-jours">Et si « <span id="vue-essai-nom"></span> » prenait</label>
+                <input type="range" id="vue-essai-jours" min="0" step="1">
+                <output id="vue-essai-valeur" for="vue-essai-jours"></output>
+                <button type="button" id="vue-essai-annuler">Annuler l'essai</button>
+                <span id="vue-essai-effet" aria-live="polite"></span>
+            </div>
+        </section>
+
+        <section>
+            <h2>Qui a la main maintenant</h2>
+            <p class="vue-note">Tâches de tiers que rien ne retient, et tâches commencées.</p>
+            <ul id="vue-en-main" class="vue-liste"></ul>
+        </section>
+
+        <section>
+            <h2>Mes actions qui débloquent le plus</h2>
+            <ul id="vue-debloquent" class="vue-liste"></ul>
+        </section>
+
+        <section>
+            <h2>Dates qui ne peuvent pas tenir</h2>
+            <ul id="vue-liste-intenables" class="vue-liste"></ul>
+        </section>
+
+        <p id="vue-limites" class="vue-note"></p>
+    </div>
+</div>
+<script src="champ-projets.js"></script>
+<script src="vue-ensemble.js"></script>
+</body>
+</html>

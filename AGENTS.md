@@ -195,6 +195,7 @@ Tout passe par `run_task_command()` (`main_fastapi.py`), qui appelle
 | `task version` | contrôle de démarrage |
 | `task status:pending export` | `GET /api/tasks` |
 | `task scheduled.not: export` | `GET /api/tasks/planned` |
+| `task export` filtré (en attente, terminées, contexte), lecture seule | `GET /api/vue-ensemble` (`vue_ensemble.py`) |
 | `task _projects` | `GET /api/projects` |
 | `task <id> start\|stop\|done` | endpoints d'action |
 | `task rc.confirmation=off <id> delete` | `DELETE /api/task/{id}/delete` |

@@ -58,7 +58,7 @@ marge ; `planif/tampon.py` : repli sur `pro`).
 
 ## Tags descriptifs (liste de saisie)
 
-Aucun code ne les lit. Ils sont listés ici pour qu'on les propose à la saisie : un tag de
+Aucun code ne les lit, sauf ceux de « Qui fait l'action » (voir cette section). Ils sont listés ici pour qu'on les propose à la saisie : un tag de
 cette page est **validé**. On peut toujours en taper un autre, il ne sera simplement pas
 proposé. Règles de nommage : minuscules, camelCase pour les services (`serviceBE`), noms
 propres en minuscules (`kevin`). Les tags créés depuis le 2026-10-06 sont en anglais ; les
@@ -93,6 +93,10 @@ Liste arrêtée le 2026-10-06 (inventaire de la prod : `docs/inventaire-tags.md`
 | `+jde` | fait dans l'ERP JDE |
 
 ### Qui fait l'action (avec `+delegation`, `+monitoring` ou `+external`)
+
+Lus par la Vue d'ensemble (`vue_ensemble.py`) : sur une tâche `+external`, le premier tag de ce
+tableau dit qui a la main. Un tag ajouté au tableau est pris en compte sans toucher au code ; sans
+aucun de ces tags, la tâche s'affiche « À préciser ».
 
 | Tag | Sens |
 |---|---|

@@ -10,7 +10,7 @@ import os
 import re
 import tempfile
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from contextlib import asynccontextmanager
 
@@ -24,6 +24,7 @@ import plan_runner
 import import_csv
 import decoupage
 import objectifs
+import vue_ensemble
 from config import (
     DEVELOPER_MODE, DEBUG_FILE, TASK_TIMEOUT, KANBAN_COLUMNS,
     NOTIFICATION_TIMEOUT, CONTEXT_CACHE_TTL,
@@ -1560,6 +1561,59 @@ async def modifier_objectif(goal_id: str, corps: FicheObjectif):
     if not exporte or not objectifs.est_objectif(exporte[0]):
         raise HTTPException(status_code=404, detail="Objectif introuvable")
     return _importer_objectif(exporte[0], corps)
+
+
+# ----- Vue d'ensemble -------------------------------------------------------
+
+DUREE_ESSAI_MAX = 3650  # jours
+# L'heritage d'urgence coute 4 s sur 5 a l'export, et cet ecran ne lit pas l'urgence.
+TASK_LECTURE = 'task rc.gc=off rc.urgency.inherit=off'
+
+
+def tags_qui():
+    """Tags qui disent qui agit (docs/tags.md) ; aucun si la doc est illisible."""
+    try:
+        with open(CHEMIN_DOC_TAGS, encoding='utf-8') as f:
+            return vue_ensemble.tags_qui_de_la_doc(f.read())
+    except OSError:
+        return ()
+
+
+def _lire_essais(essais):
+    """{uuid: jours} depuis des `uuid:jours` ; 400 si l'un d'eux est invalide."""
+    lus = {}
+    for essai in essais:
+        uuid, _, jours = essai.partition(':')
+        try:
+            valeur = float(jours)
+        except ValueError:
+            valeur = -1
+        if not _est_uuid_canonique(uuid) or not 0 <= valeur <= DUREE_ESSAI_MAX:
+            raise HTTPException(status_code=400, detail="Essai invalide : attendu uuid:jours")
+        lus[uuid] = valeur
+    return lus
+
+
+@app.get("/api/vue-ensemble")
+def lire_vue_ensemble(projet: List[str] = Query([]), cible: str = "",
+                      essai: List[str] = Query([]), context: str = ""):
+    """Reste a faire, chemin critique, qui a la main, ce qui bloque. Lecture seule.
+
+    Regles de calcul : vue_ensemble.py. Les projets et la cible ne passent pas par
+    le shell : ils filtrent en Python. Le contexte filtre l'affichage, pas les
+    dates (une dependance hors contexte retient quand meme). Inconnu : ignore."""
+    essais = _lire_essais(essai)
+    ouvertes = '"(status:pending or status:waiting)" export'
+    taches = _exporter_json(f'{TASK_LECTURE} {ouvertes}')
+    context_expr = get_context_filters().get(context.strip(), "") if context.strip() else ""
+    visibles, filtre = None, ""
+    if context_expr:
+        filtre = f'"({context_expr})" '
+        visibles = {t.get("uuid") for t in _exporter_json(f'{TASK_LECTURE} {filtre}{ouvertes}')}
+    terminees = _exporter_json(f'{TASK_LECTURE} {filtre}status:completed export')
+    return vue_ensemble.construire_vue(
+        taches, terminees, datetime.now(timezone.utc), projets=[p for p in projet if p.strip()],
+        cible=cible, essai=essais, visibles=visibles, tags_qui=tags_qui())
 
 
 # Catch-all route for static files (must be last)

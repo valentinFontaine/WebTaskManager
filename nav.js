@@ -61,6 +61,7 @@
         { id: 'kanban',   href: '/kanban.html',           label: 'Kanban'   },
         { id: 'calendar', href: '/calendar-planner.html', label: 'Calendar' },
         { id: 'graphe',   href: '/graphe.html',           label: 'Graphe'   },
+        { id: 'vue',      href: '/vue-ensemble.html',     label: "Vue d'ensemble" },
         { id: 'import',   href: '/import.html',           label: 'Import'   },
         { id: 'goals',    href: '/goals.html',            label: 'Objectifs' },
     ];
@@ -122,6 +123,7 @@
         if (p.endsWith('kanban.html'))           return 'kanban';
         if (p.endsWith('calendar-planner.html')) return 'calendar';
         if (p.endsWith('graphe.html'))           return 'graphe';
+        if (p.endsWith('vue-ensemble.html'))     return 'vue';
         if (p.endsWith('import.html'))           return 'import';
         if (p.endsWith('goals.html'))            return 'goals';
         return 'tasks';
