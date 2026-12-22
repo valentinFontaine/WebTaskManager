@@ -2,6 +2,40 @@
 
 ## 2. Topologie des environnements
 
+> **Changement du 2026-12-18 : Syncthing ne synchronise plus les bases.** Chaque pair (PC Windows,
+> PC Arch, téléphone) garde sa base complète et se synchronise par `task sync` avec
+> `taskchampion-sync-server`, hébergé **sur le téléphone**. Voir « Synchro par taskchampion »
+> ci-dessous. Les mentions de Syncthing comme canal des données, plus bas, décrivent l'état
+> d'avant ; elles restent vraies jusqu'à la bascule (`docs/migration-synchro-taskchampion.md`).
+
+### Synchro par taskchampion
+
+| | Téléphone (Termux) | PC Windows | PC Arch |
+|---|---|---|---|
+| base | `~/.task` | `C:\Users\irpaui\taskwarrior-prod\data` | à relever |
+| serveur de synchro | **oui** : `serveur-synchro.sh`, `localhost:10222`, données `~/taskchampion-serveur` | non | non |
+| accès au serveur | direct | `adb forward tcp:10222 tcp:10222` (posé par `wtm synchro`) | idem, par câble |
+| WebTaskManager | :1875 (Termux:Boot après la bascule) + PWA | :1875 (`../WebTaskManager-prod`) | au choix |
+| planificateur | non | **oui** | au choix |
+
+- Clés du `taskrc`, identiques sur les trois pairs : `sync.server.url`, `sync.server.client_id`,
+  `sync.encryption_secret`. Seul le PC génère les récurrences (`recurrence=off` ailleurs).
+- Conflit sur un même champ : **la modification la plus récente gagne**, quel que soit l'ordre des
+  synchros (mesuré le 2026-12-18) ; champs différents : les deux sont gardés. Dépend des horloges.
+- Le serveur est lancé au démarrage par `~/.termux/boot/10-serveur-synchro`
+  (`exec ~/phone-sync-projects/WebTaskManager/serveur-synchro.sh start`, wake-lock compris). Il est
+  relancé s'il meurt ; un arrêt par Android laisse « ARRET NON PROPRE » dans
+  `~/taskchampion-serveur/.superviseur/journal.log`. Un `git pull` du clone ne relance pas le
+  superviseur : `serveur-synchro.sh stop && serveur-synchro.sh start`.
+- **Sauvegarde** : un instantané cohérent du serveur toutes les 15 min s'il a changé, dans
+  `Documents/Tel-vers-pc/taskchampion/` (Syncthing Send Only), reçu sur le PC dans
+  `C:\Users\irpaui\Tel-vers-pc\taskchampion` (Receive Only). Inutile sans le secret de chiffrement.
+- **Piège de la restauration** : un serveur restauré en retard bloque tout pair qui a synchronisé
+  depuis l'instantané (`410 Gone`). `wtm reprise` sur chacun de ces pairs : export, base mise de
+  côté, base neuve, sync, import, sync. Rien n'est perdu.
+- Un pair n'entre dans le cercle **que depuis une base vide** ; `wtm comparer` vérifie ensuite qu'il
+  a reçu la même base que le PC.
+
 > **Changement du 2026-09-29 : la prod est sur le PC Windows.** Le téléphone est cassé ; le PC
 > sert désormais l'usage quotidien, sur la base `C:\Users\irpaui\taskwarrior-prod`
 > (`taskrc` + `data/`). Ce PC détient donc de **vraies données** : c'est la base à ne jamais
@@ -51,7 +85,8 @@ Autres faits constatés le 2026-09-21, à ne pas redécouvrir :
 
 - `rsync` et `jq` sont **absents** de Termux. `python`, `node`, `npm`, `git`, `curl` sont là.
 - Le remote est en **SSH** côté téléphone, en **HTTPS** côté PC.
-- Aucun service ni `~/.termux/boot` : le lancement de l'application est **manuel**.
+- Aucun service ni `~/.termux/boot` : le lancement de l'application est **manuel**. (Depuis le
+  2026-12-19, Termux:Boot est installé et lance le serveur de synchro ; voir plus haut.)
 - Les port-forwards adb (`tcp:8022` pour ssh, `tcp:1875` pour la prod) **sautent** à chaque
   reconnexion du téléphone ou redémarrage du serveur adb. Un téléphone qui semble injoignable
   est le plus souvent un forward tombé : `adb devices`, `adb forward --list`, puis les
