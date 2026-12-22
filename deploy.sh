@@ -77,10 +77,26 @@ syncthing_tourne() {
     return 1
 }
 
-if syncthing_tourne; then
+# Depuis la migration vers la synchro taskchampion (chantier synchro-taskchampion,
+# etape 5), ~/.task n'est plus partage par Syncthing : il ne transporte plus que
+# les instantanes du serveur de synchro, en Send Only, et doit donc tourner. Le
+# garde-fou n'a d'objet que tant que la prod du telephone est encore une base
+# Syncthing, c'est-a-dire tant que son taskrc ne nomme pas de serveur.
+prod_synchronisee_par_taskchampion() {
+    local rc
+    for rc in "$HOME/.taskrc" "$HOME/.config/task/taskrc"; do
+        grep -Eq '^[[:space:]]*sync\.server\.url[[:space:]]*=' "$rc" 2>/dev/null && return 0
+    done
+    return 1
+}
+
+if prod_synchronisee_par_taskchampion; then
+    echo "Prod synchronisee par taskchampion (sync.server.url) : Syncthing ne partage plus ~/.task, garde-fou sans objet."
+elif syncthing_tourne; then
     fail "Syncthing tourne. Ce script ecrit dans la base de staging et redemarre la prod : arrete Syncthing toi-meme avant de continuer."
+else
+    echo "Syncthing n'est pas actif."
 fi
-echo "Syncthing n'est pas actif."
 
 # ----------------------------------------------------------------------
 # Etape 2 : le clone de staging doit exister (bootstrap = seed-staging.sh)
