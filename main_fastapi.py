@@ -5,10 +5,12 @@ A modern FastAPI server to interface with TaskWarrior commands
 """
 
 import subprocess
+import sys
 import json
 import os
 import re
 import tempfile
+import threading
 import time
 from datetime import datetime
 from typing import List, Optional
@@ -21,6 +23,8 @@ from fastapi.responses import HTMLResponse, FileResponse, Response
 from pydantic import BaseModel
 
 import plan_runner
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
+import wtm  # noqa: E402
 import import_csv
 import decoupage
 from config import (
@@ -970,6 +974,76 @@ async def get_contexts():
         filters=filters,
         active=actif.stdout.strip() if actif.success else '',
     )
+
+
+# --- Synchronisation avec le serveur taskchampion (via tools/wtm.py) -------------
+
+SYNC_ETAT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sync-etat.json')
+_verrou_sync = threading.Lock()
+
+
+def _taskrc_servi():
+    return os.environ.get('TASKRC') or os.path.expanduser('~/.taskrc')
+
+
+def _lire_derniere_sync():
+    try:
+        with open(SYNC_ETAT, encoding='utf-8') as f:
+            derniere = json.load(f)
+        return derniere if isinstance(derniere, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _memoriser_sync(succes, message):
+    derniere = {'quand': datetime.now().isoformat(timespec='seconds'),
+                'succes': succes, 'message': message}
+    chemin = SYNC_ETAT
+    tmp = chemin + '.tmp'
+    try:
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(derniere, f, ensure_ascii=False)
+        os.replace(tmp, chemin)
+    except OSError:
+        pass
+
+
+@app.post("/api/sync")
+def synchroniser():
+    """`task sync` sur la base servie, par wtm.synchro (forward adb, reprise 410)."""
+    if plan_runner.etat()["statut"] == "validation":
+        raise HTTPException(status_code=409,
+                            detail="Une validation de plan est en cours ; attendez qu'elle finisse.")
+    if not _verrou_sync.acquire(blocking=False):
+        raise HTTPException(status_code=409,
+                            detail="Une synchronisation est déjà en cours.")
+    try:
+        if os.environ.get('TASKDATA'):
+            erreur = ("TASKDATA est posé : la synchro viserait une autre base que "
+                      "celle servie. Utiliser TASKRC.")
+            _memoriser_sync(False, erreur)
+            return ResponseModel(success=False, error=erreur)
+        racine = os.path.dirname(os.path.abspath(__file__))
+        cible_prod = _chemin_normalise(racine) == _chemin_normalise(DOSSIER_PROD)
+        try:
+            res = wtm.synchro(_taskrc_servi(), cible_prod=cible_prod)
+        except wtm.WtmErreur as e:
+            message = str(e)
+            _memoriser_sync(False, message)
+            return ResponseModel(success=False, error=message,
+                                 data={"reprise": "wtm reprise" in message})
+        _memoriser_sync(True, (res.get('sortie') or '').strip() or 'Synchronisation terminée.')
+        return ResponseModel(success=True, data=res)
+    finally:
+        _verrou_sync.release()
+
+
+@app.get("/api/sync/etat")
+def etat_synchronisation():
+    """Etat du serveur de synchro (lecture seule) et derniere tentative."""
+    etat = dict(wtm.etat_synchro(_taskrc_servi()))
+    etat["derniere"] = _lire_derniere_sync()
+    return ResponseModel(success=True, data=etat)
 
 
 @app.get("/api/config")

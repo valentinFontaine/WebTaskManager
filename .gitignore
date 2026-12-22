@@ -72,3 +72,6 @@ plan.json
 
 # Config locale de Claude Code
 .claude/
+
+# Derniere tentative de synchro (etat local)
+sync-etat.json

@@ -13,6 +13,9 @@ sans jamais ecrire dans Taskwarrior, `faisabilite` dit si un projet tient une ec
 Deux gestes de synchro avec le serveur taskchampion du telephone (via `adb forward`) :
 `synchro` fait `task sync` sur une base designee ; `reprise` reprend un pair plus avance
 que le serveur (export, base mise de cote, base neuve, sync, import, sync).
+Sous Termux (`sur_le_telephone`), le serveur ecoute sur le localhost de la machine :
+ni adb ni forward. `etat_synchro` renseigne l'interface, en lecture seule : il ne pose
+aucun forward, ne lance jamais `sync` et ne leve jamais.
 """
 
 import argparse
@@ -473,6 +476,11 @@ def _get_rc(taskrc, cle):
     return sortie.strip()
 
 
+def sur_le_telephone():
+    """True si le code tourne sous Termux (le serveur est alors sur le localhost)."""
+    return 'com.termux' in os.environ.get('PREFIX', '')
+
+
 def _preparer_synchro(taskrc, cible_prod):
     """Controles communs a synchro et reprise, avant toute ecriture.
 
@@ -503,6 +511,12 @@ def _preparer_synchro(taskrc, cible_prod):
     if not port:
         raise WtmErreur('port absent de sync.server.url : ' + url)
 
+    if sur_le_telephone():
+        if not serveur_repond(url):
+            raise WtmErreur('serveur injoignable sur {} : lancer '
+                            '`serveur-synchro.sh status` pour le diagnostiquer'.format(url))
+        return base, None, port
+
     code, sortie, err = executer_adb(['devices'])
     if code != 0:
         raise WtmErreur('adb devices en echec : ' + err.strip())
@@ -521,6 +535,44 @@ def _preparer_synchro(taskrc, cible_prod):
         raise WtmErreur('serveur injoignable sur {} : verifier Termux:Boot ou '
                         '`serveur-synchro.sh status` sur le telephone'.format(url))
     return base, prets[0], port
+
+
+def etat_synchro(taskrc):
+    """Etat pour l'interface : {'configure', 'joignable', 'detail'}. Lecture seule."""
+    try:
+        url = _get_rc(taskrc, 'rc.sync.server.url')
+        local = _get_rc(taskrc, 'rc.sync.local.server_dir')
+    except WtmErreur as e:
+        return {'configure': False, 'joignable': False, 'detail': str(e)}
+    if not url and not local:
+        return {'configure': False, 'joignable': False,
+                'detail': 'aucun serveur configure : sync.server.url absent du taskrc'}
+    if not url:
+        return {'configure': True, 'joignable': True,
+                'detail': 'serveur local en fichier : ' + local}
+    if serveur_repond(url):
+        return {'configure': True, 'joignable': True, 'detail': 'serveur joignable : ' + url}
+    if sur_le_telephone():
+        return {'configure': True, 'joignable': False,
+                'detail': 'serveur injoignable sur {} : `serveur-synchro.sh status`'.format(url)}
+    try:
+        code, sortie, err = executer_adb(['devices'])
+    except WtmErreur as e:
+        return {'configure': True, 'joignable': False, 'detail': str(e)}
+    if code != 0:
+        return {'configure': True, 'joignable': False,
+                'detail': 'adb devices en echec : ' + err.strip()}
+    etats = [l.split() for l in sortie.splitlines()[1:] if len(l.split()) >= 2]
+    prets = [e[0] for e in etats if e[1] == 'device']
+    if len(prets) == 1:
+        return {'configure': True, 'joignable': True, 'detail': 'telephone ' + prets[0]}
+    if len(prets) > 1:
+        detail = 'plusieurs telephones branches : ' + ', '.join(prets)
+    elif any(e[1] == 'unauthorized' for e in etats):
+        detail = 'telephone non autorise : accepter la cle USB sur le telephone'
+    else:
+        detail = 'aucun telephone en etat device (adb devices)'
+    return {'configure': True, 'joignable': False, 'detail': detail}
 
 
 def _task_sync(taskrc):

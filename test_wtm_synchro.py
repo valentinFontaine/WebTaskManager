@@ -68,12 +68,14 @@ class FauxAdb:
 
 @pytest.fixture
 def faux(monkeypatch):
-    def installer(task=None, adb=None, repond=True):
+    def installer(task=None, adb=None, repond=True, telephone=False):
         task = task or FauxTask()
         adb = adb or FauxAdb()
         monkeypatch.setattr(wtm, 'executer_task', task)
         monkeypatch.setattr(wtm, 'executer_adb', adb)
         monkeypatch.setattr(wtm, 'serveur_repond', lambda url: repond)
+        # Fige la detection : la suite tourne aussi sous Termux (deploy.sh).
+        monkeypatch.setattr(wtm, 'sur_le_telephone', lambda: telephone)
         return task, adb
     return installer
 
@@ -186,6 +188,106 @@ def test_reprise_verifie_le_telephone_avant_de_toucher_a_la_base(faux, tmp_path)
     with pytest.raises(wtm.WtmErreur, match='aucun telephone'):
         wtm.reprise('pair/taskrc')
     assert sorted(os.listdir(tmp_path)) == ['data']
+
+
+# --- synchro depuis le telephone lui-meme (etape 3) ------------------------------
+# Sous Termux, le serveur ecoute sur le localhost de la machine : ni adb, ni forward.
+
+def test_sur_le_telephone_reconnait_termux(monkeypatch):
+    monkeypatch.setenv('PREFIX', '/data/data/com.termux/files/usr')
+    assert wtm.sur_le_telephone() is True
+    monkeypatch.delenv('PREFIX')
+    assert wtm.sur_le_telephone() is False
+
+
+def test_synchro_sur_le_telephone_sans_adb(faux):
+    task, adb = faux(telephone=True)
+    res = wtm.synchro('pair/taskrc')
+    assert adb.appels == []
+    assert len(syncs(task)) == 1
+    assert res['telephone'] is None
+    assert res['port'] == 10222
+
+
+def test_synchro_sur_le_telephone_serveur_injoignable(faux):
+    task, adb = faux(telephone=True, repond=False)
+    with pytest.raises(wtm.WtmErreur, match='serveur-synchro.sh'):
+        wtm.synchro('pair/taskrc')
+    assert syncs(task) == [] and adb.appels == []
+
+
+# --- etat_synchro : lecture seule, pour l'indicateur de l'interface (etape 3) ---
+# Rend {'configure': bool, 'joignable': bool, 'detail': str}. Ne leve jamais,
+# ne pose aucun forward, ne lance jamais `task sync`.
+
+def _sans_ecriture(task, adb):
+    assert syncs(task) == []
+    assert not any(a[0] == 'forward' for a in adb.appels)
+
+
+def test_etat_sans_serveur_configure(faux):
+    task, adb = faux(task=FauxTask(url='', local=''))
+    etat = wtm.etat_synchro('pair/taskrc')
+    assert etat['configure'] is False and etat['joignable'] is False
+    _sans_ecriture(task, adb)
+
+
+def test_etat_serveur_local_en_fichier(faux):
+    task, adb = faux(task=FauxTask(url='', local='C:/tmp/srv'))
+    etat = wtm.etat_synchro('pair/taskrc')
+    assert etat['configure'] is True and etat['joignable'] is True
+    assert adb.appels == []
+    _sans_ecriture(task, adb)
+
+
+def test_etat_serveur_qui_repond(faux):
+    task, adb = faux(repond=True)
+    etat = wtm.etat_synchro('pair/taskrc')
+    assert etat['configure'] is True and etat['joignable'] is True
+    _sans_ecriture(task, adb)
+
+
+def test_etat_telephone_branche_sans_forward(faux):
+    # Le serveur ne repond pas encore (forward non pose), mais un telephone est la :
+    # la synchro posera le forward, donc c'est joignable.
+    task, adb = faux(repond=False)
+    etat = wtm.etat_synchro('pair/taskrc')
+    assert etat['joignable'] is True
+    assert '11e975f0' in etat['detail']
+    _sans_ecriture(task, adb)
+
+
+@pytest.mark.parametrize('appareils', ['', '11e975f0\tunauthorized\n',
+                                       '11e975f0\tdevice\nemulator-5554\tdevice\n'])
+def test_etat_telephone_absent_ou_ambigu(faux, appareils):
+    task, adb = faux(adb=FauxAdb(appareils), repond=False)
+    etat = wtm.etat_synchro('pair/taskrc')
+    assert etat['configure'] is True and etat['joignable'] is False
+    assert etat['detail']
+    _sans_ecriture(task, adb)
+
+
+def test_etat_adb_introuvable_ne_leve_pas(faux, monkeypatch):
+    faux(repond=False)
+    def absent(args):
+        raise wtm.WtmErreur('adb introuvable')
+    monkeypatch.setattr(wtm, 'executer_adb', absent)
+    etat = wtm.etat_synchro('pair/taskrc')
+    assert etat['joignable'] is False and 'adb' in etat['detail']
+
+
+def test_etat_sur_le_telephone_n_appelle_pas_adb(faux):
+    task, adb = faux(telephone=True, repond=False)
+    etat = wtm.etat_synchro('pair/taskrc')
+    assert etat['joignable'] is False and adb.appels == []
+
+
+def test_etat_taskrc_illisible_ne_leve_pas(faux, monkeypatch):
+    faux()
+    monkeypatch.setattr(wtm, 'executer_task', lambda taskrc, args, entree=None: (2, '', 'boum'))
+    etat = wtm.etat_synchro('pair/taskrc')
+    assert etat['configure'] is False and etat['joignable'] is False
+    assert 'boum' in etat['detail']
 
 
 # --- CLI ------------------------------------------------------------------------
