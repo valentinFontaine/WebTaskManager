@@ -117,7 +117,8 @@ Les swimlanes IDM sont un **affichage** de ce plan, pas une saisie à part.
 
 ### Accueil
 
-La page d'accueil (sur PC). Au premier coup d'œil :
+La page d'accueil (sur PC), servie à `/` depuis le 2026-12-22 (aussi à `/accueil.html`) ; la liste des tâches
+est à `/index.html`. Au premier coup d'œil :
 
 - une ligne par objectif : phrase, statut (couleur), avancement, **prochaine tâche** ;
 - un champ d'**ajout rapide** de tâche, toujours visible ;

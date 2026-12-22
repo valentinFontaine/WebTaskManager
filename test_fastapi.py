@@ -48,12 +48,22 @@ class TestStaticFiles:
     """Test static file serving"""
     
     def test_root_endpoint(self):
-        """Test that root endpoint returns index.html or fallback"""
+        """Test that root endpoint returns accueil.html or fallback"""
         response = client.get("/")
         assert response.status_code == 200
         # Should return HTML content
         assert "html" in response.headers.get("content-type", "").lower()
     
+    def test_racine_sert_l_accueil(self):
+        """`/` est l'accueil ; la liste des taches reste a /index.html"""
+        racine = client.get("/")
+        assert racine.status_code == 200
+        assert 'id="accueil-objectifs"' in racine.text
+        assert racine.text == client.get("/accueil.html").text
+        liste = client.get("/index.html")
+        assert liste.status_code == 200
+        assert 'id="accueil-objectifs"' not in liste.text
+
     def test_static_css_file(self):
         """Test serving static CSS files"""
         response = client.get("/styles.css")

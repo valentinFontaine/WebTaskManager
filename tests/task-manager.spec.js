@@ -19,7 +19,7 @@ test.describe('Task Manager', () => {
     page.on('pageerror', error => console.error('PAGE ERROR:', error));
 
     // Aller à la page d'accueil
-    await page.goto('/'); // baseURL depuis playwright.config.js
+    await page.goto('/index.html'); // baseURL depuis playwright.config.js
 
     // Attendre que la page soit chargée
     await page.waitForLoadState('networkidle');
@@ -200,7 +200,7 @@ test.describe('Parcours sur la base de dev', () => {
   test('la liste supporte un template qui arrive en retard', async ({ browser }) => {
     const { context, page: p, compteurs } = await pageAvecTemplateLent(browser);
     try {
-      await p.goto('/');
+      await p.goto('/index.html');
       // Le bandeau d'erreur de la page liste ne doit jamais apparaitre.
       await expect(p.locator('#error-message')).toBeHidden();
       await expect(p.locator('.task-card').first()).toBeVisible({ timeout: 15000 });
@@ -438,7 +438,7 @@ test.describe('Parcours sur la base de dev', () => {
     });
 
     try {
-      await p.goto('/');
+      await p.goto('/index.html');
       await expect(p.locator('#error-message')).toBeHidden();
 
       // Le champ doit pointer vers une datalist qui existe reellement.
@@ -669,7 +669,7 @@ test.describe('Filtres partages', () => {
   test('le champ projet de la barre nav filtre la liste et met le compteur a jour', async ({ browser }) => {
     const { context, page: p, vus } = await pageAvecDonnees(browser);
     try {
-      await p.goto('/');
+      await p.goto('/index.html');
       await expect(p.locator('#error-message')).toBeHidden();
       await expect(p.locator('.task-card')).toHaveCount(3, { timeout: 10000 });
 
@@ -701,7 +701,7 @@ test.describe('Filtres partages', () => {
   test('le champ tags de la barre nav filtre la liste', async ({ browser }) => {
     const { context, page: p } = await pageAvecDonnees(browser);
     try {
-      await p.goto('/');
+      await p.goto('/index.html');
       await expect(p.locator('.task-card')).toHaveCount(3, { timeout: 10000 });
 
       await p.locator('#tw-tags').fill('perso');
@@ -720,7 +720,7 @@ test.describe('Filtres partages', () => {
     // Trois contextes : des boutons.
     const peu = await pageAvecDonnees(browser, { contextes: ['pro', 'perso', 'asso'] });
     try {
-      await peu.page.goto('/');
+      await peu.page.goto('/index.html');
       await expect(peu.page.locator('#tw-ctx-btns .tw-ctx-btn')).toHaveCount(4, { timeout: 10000 });
       await expect(peu.page.locator('#tw-ctx-select')).toHaveCount(0);
     } finally {
@@ -732,7 +732,7 @@ test.describe('Filtres partages', () => {
       contextes: ['pro', 'perso', 'asso', 'sport', 'maison', 'lecture'],
     });
     try {
-      await beaucoup.page.goto('/');
+      await beaucoup.page.goto('/index.html');
       const liste = beaucoup.page.locator('#tw-ctx-select');
       await expect(liste).toBeVisible({ timeout: 10000 });
       await expect(beaucoup.page.locator('#tw-ctx-btns .tw-ctx-btn')).toHaveCount(0);
@@ -752,7 +752,7 @@ test.describe('Filtres partages', () => {
                      priority: '', project: 'WebTaskManager', tags: '' },
     });
     try {
-      await p.goto('/');
+      await p.goto('/index.html');
       await expect(p.locator('.task-card')).toHaveCount(1, { timeout: 10000 });
 
       // Le champ est repeuple, et le resume dit pourquoi la liste est courte.
@@ -774,7 +774,7 @@ test.describe('Filtres partages', () => {
   test('la section « Advanced Filters » a laisse place aux deux vues', async ({ browser }) => {
     const { context, page: p } = await pageAvecDonnees(browser);
     try {
-      await p.goto('/');
+      await p.goto('/index.html');
       await expect(p.locator('.task-card').first()).toBeVisible({ timeout: 10000 });
 
       // Les champs dupliques ont disparu...
@@ -950,7 +950,7 @@ test.describe('Filtres partages', () => {
     // L'UDA a ete supprimee, le badge avec.
     const { context, page: p } = await pageAvecDonnees(browser);
     try {
-      await p.goto('/');
+      await p.goto('/index.html');
       await expect(p.locator('#error-message')).toBeHidden();
       await expect(p.locator('.task-card').first()).toBeVisible({ timeout: 15000 });
       await expect(p.locator('[name="pool"]')).toHaveCount(0);
