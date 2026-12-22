@@ -9,6 +9,8 @@
  * ## Selecteurs
  *   - lien nav.js       : a.tw-nav-link, texte "Accueil", href finissant par accueil.html,
  *                         PREMIER lien de la barre
+ *   - page racine       : `/` sert l'accueil (lien Accueil actif) ; la liste des taches est a
+ *                         /index.html, lien "List" de la barre
  *   - liste             : #accueil-objectifs, un <li data-uuid="..."> par objectif, dans l'ordre de l'API
  *       .objectif-phrase     : la phrase
  *       .objectif-projet     : le projet racine (celui ou ajouter les taches de l'objectif)
@@ -101,6 +103,24 @@ test.describe('Accueil : une ligne par objectif', () => {
     const premier = page.locator('a.tw-nav-link').first();
     await expect(premier).toHaveText('Accueil');
     await expect(premier).toHaveAttribute('href', /accueil\.html$/);
+  });
+
+  test("la page racine est l'accueil", async ({ page }) => {
+    const etat = await simuler(page);
+    await page.goto('/');
+    await expect(page.locator('#accueil-objectifs li')).toHaveCount(3);
+    expect(etat.lectures).toBeGreaterThan(0);
+    await expect(page.locator('#accueil-erreur')).toBeHidden();
+    await expect(page.locator('a.tw-nav-link.active')).toHaveText('Accueil');
+  });
+
+  test('le lien List mene a la liste des taches', async ({ page }) => {
+    await simuler(page);
+    await page.goto('/');
+    await page.locator('a.tw-nav-link', { hasText: 'List' }).click();
+    await expect(page).toHaveURL(/\/index\.html$/);
+    await expect(page.locator('#accueil-objectifs')).toHaveCount(0);
+    await expect(page.locator('a.tw-nav-link.active')).toHaveText('List');
   });
 
   test("une ligne par objectif, dans l'ordre de l'API", async ({ page }) => {

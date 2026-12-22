@@ -8,6 +8,8 @@ const { test, expect } = require('@playwright/test');
  * - Contexte actif : /api/tasks?context=<nom> (bloc Aujourd'hui, compteurs) et
  *   /api/goals?context=<nom> (objectifs, filtrés côté serveur par leurs tags, comme toute tâche).
  * - All : aucun paramètre `context`.
+ * - Exception : le bandeau « Revue hebdo » ignore le contexte (requête dédiée
+ *   /api/tasks?status=pending, contrat tests/accueil-revue.spec.js) ; elle n'est pas comptée ici.
  * - Changer de contexte dans la barre recharge l'accueil ; un changement `clientOnly`
  *   (filtres projet/tags de la barre) ne le recharge pas.
  *
@@ -54,8 +56,9 @@ async function simuler(page, { contexte = '' } = {}) {
     return route.fulfill({ json: { goals, illisibles: [] } });
   });
   await page.route('**/api/tasks*', (route) => {
-    const ctx = new URL(route.request().url()).searchParams.get('context');
-    etat.taches.push(ctx);
+    const url = new URL(route.request().url());
+    const ctx = url.searchParams.get('context');
+    if (!url.searchParams.has('status')) etat.taches.push(ctx);
     const tasks = ctx ? TACHES[ctx] : [...TACHES.pro, ...TACHES.perso];
     return route.fulfill({ json: { success: true, tasks } });
   });

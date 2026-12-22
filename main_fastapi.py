@@ -368,9 +368,9 @@ def page_html(chemin):
 
 @app.get("/", response_class=HTMLResponse)
 async def read_root():
-    """Serve the main HTML page"""
+    """Page d'accueil. La liste des taches est servie a /index.html (catch-all)."""
     try:
-        return page_html("index.html")
+        return page_html("accueil.html")
     except FileNotFoundError:
         return HTMLResponse(content="<h1>TaskWarrior Web UI</h1><p>Welcome to the TaskWarrior Web Interface</p>", status_code=200)
 

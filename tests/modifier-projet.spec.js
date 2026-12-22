@@ -31,7 +31,7 @@ test.describe('Edition du projet depuis la page principale', () => {
       }
     });
 
-    await page.goto('/');
+    await page.goto('/index.html');
     const carte = page.locator('.task-card', { hasText: description });
     await expect(carte).toBeVisible({ timeout: 10000 });
     await carte.locator('.dropdown-expand').click();

@@ -436,7 +436,7 @@ test.describe('liste (/) -- temoin : son editeur propre ne recoit aucun projet f
     const requetesAdd = await preparerCreation(page);
     await semerProjetNav(page, 'NPD.Orion');
 
-    await page.goto('/');
+    await page.goto('/index.html');
     await page.waitForLoadState('networkidle');
 
     await page.locator('#tw-add-area').click();

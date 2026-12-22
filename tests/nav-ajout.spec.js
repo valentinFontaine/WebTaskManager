@@ -74,7 +74,7 @@
 const { test, expect } = require('@playwright/test');
 
 const PAGES = [
-  { path: '/', nom: 'liste', editeurPropre: true, modalIdPropre: 'unified-task-editor' },
+  { path: '/index.html', nom: 'liste', editeurPropre: true, modalIdPropre: 'unified-task-editor' },
   { path: '/kanban.html', nom: 'kanban', editeurPropre: false, modalIdPropre: null },
   { path: '/calendar-planner.html', nom: 'calendrier', editeurPropre: true, modalIdPropre: 'task-editor-modal' },
   { path: '/graphe.html', nom: 'graphe', editeurPropre: false, modalIdPropre: null },
