@@ -34,3 +34,23 @@ button.objectif-prochaine:hover { text-decoration: underline; }
 .accueil-message { margin: 12px 0; color: #1e7d45; }
 .accueil-message.erreur { color: #c0392b; }
 .accueil-vide { margin: 12px 0; }
+.accueil-titre, .accueil-titre-glissees { margin: 12px 0 4px; }
+.accueil-total { font-size: 14px; font-weight: normal; color: #555; margin-left: 8px; }
+.accueil-taches { list-style: none; padding: 0; margin: 4px 0 12px; }
+.accueil-taches li {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    padding: 6px 10px; border-bottom: 1px solid #ddd;
+}
+.tache-heure, .tache-date { font-family: monospace; color: #555; min-width: 3.5em; }
+.tache-duree { color: #555; font-size: 13px; }
+.tache-echeance { color: #c0392b; font-size: 13px; }
+button.tache-nom {
+    background: none; border: 0; padding: 0; font: inherit; color: #2c5d8f;
+    text-align: left; cursor: pointer; text-decoration: underline dotted;
+}
+button.tache-nom:hover { text-decoration: underline; }
+.tache-terminer {
+    background: none; border: 1px solid #27ae60; color: #27ae60; border-radius: 50%;
+    width: 24px; height: 24px; line-height: 20px; padding: 0; cursor: pointer; flex: none;
+}
+.tache-terminer:hover { background: #27ae60; color: #fff; }

@@ -81,6 +81,7 @@ async function simuler(page, { goals = [ORIENTATION, GREC, SRMIX], illisibles = 
     if (echec) return route.fulfill({ status: 502, json: { detail: 'Erreur Taskwarrior : boum' } });
     return route.fulfill({ json: { goals, illisibles } });
   });
+  await page.route('**/api/tasks*', (route) => route.fulfill({ json: { success: true, tasks: [] } }));
   await page.route('**/api/projects', (route) => route.fulfill({ json: { success: true, projects: [] } }));
   await page.route('**/api/contexts', (route) => route.fulfill({ json: [] }));
   return etat;

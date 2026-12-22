@@ -1,4 +1,4 @@
-// Page d'accueil : une ligne par objectif (statut, avancement, prochaine tâche). API : GET /api/goals.
+// Page d'accueil : bloc « Aujourd'hui » (GET /api/tasks) puis une ligne par objectif (GET /api/goals).
 (function () {
     'use strict';
 
@@ -146,7 +146,131 @@
         return li;
     }
 
+    // --- Bloc « Aujourd'hui » : tâches en attente filtrées dans le fuseau local ---
+    function dureeMinutes(texte) {
+        const t = (texte || '').trim().toLowerCase();
+        if (!t) return 0;
+        let m = t.match(/^p(?:(\d+)d)?(?:t(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?)?$/);
+        if (m && t !== 'p') {
+            return (+(m[1] || 0)) * 1440 + (+(m[2] || 0)) * 60 + (+(m[3] || 0)) + Math.round((+(m[4] || 0)) / 60);
+        }
+        m = t.match(/^(\d+(?:\.\d+)?)\s*(min|m|h|d)$/);
+        if (m) return Math.round(+m[1] * { min: 1, m: 1, h: 60, d: 1440 }[m[2]]);
+        m = t.match(/^(\d+)\s*h\s*\+?\s*(\d+)\s*(?:min|m)?$/);
+        if (m) return +m[1] * 60 + +m[2];
+        return null;
+    }
+
+    function formaterMinutes(min) {
+        if (min < 60) return min + ' min';
+        const h = Math.floor(min / 60), r = min % 60;
+        return r ? `${h} h ${String(r).padStart(2, '0')}` : `${h} h`;
+    }
+
+    // 20261221T093000Z -> Date
+    function dateTW(s) {
+        const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(s || '');
+        return m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6])) : null;
+    }
+
+    const deuxCh = (n) => String(n).padStart(2, '0');
+
+    function ligneTache(t, glissee, debut, fin) {
+        const li = document.createElement('li');
+        li.dataset.uuid = t.uuid;
+        const sch = dateTW(t.scheduled), due = dateTW(t.due);
+        if (glissee) {
+            li.appendChild(span('tache-date', `${deuxCh(sch.getDate())}/${deuxCh(sch.getMonth() + 1)}`));
+        } else {
+            const avecHeure = sch && sch.getTime() >= debut.getTime() && sch.getTime() <= fin.getTime()
+                && (sch.getHours() !== 0 || sch.getMinutes() !== 0);
+            li.appendChild(span('tache-heure', avecHeure ? `${deuxCh(sch.getHours())}:${deuxCh(sch.getMinutes())}` : ''));
+        }
+        const coche = document.createElement('button');
+        coche.type = 'button';
+        coche.className = 'tache-terminer';
+        coche.title = 'Terminer la tâche';
+        coche.setAttribute('aria-label', 'Terminer : ' + t.description);
+        coche.textContent = '✔';
+        coche.addEventListener('click', () => terminer(t));
+        const nom = document.createElement('button');
+        nom.type = 'button';
+        nom.className = 'tache-nom';
+        nom.title = 'Modifier la tâche';
+        nom.textContent = t.description;
+        nom.addEventListener('click', () => ouvrirEdition(t.uuid));
+        li.append(coche, nom);
+        if (!glissee) {
+            const min = dureeMinutes(t.estTime);
+            li.appendChild(span('tache-duree', min ? formaterMinutes(min) : ''));
+            if (due && due.getTime() <= fin.getTime()) {
+                li.appendChild(span('tache-echeance',
+                    due.getTime() < debut.getTime() ? 'échéance dépassée' : "échéance aujourd'hui"));
+            }
+        }
+        return li;
+    }
+
+    async function chargerJour() {
+        const erreur = $('accueil-aujourdhui-erreur');
+        try {
+            const r = await fetch('/api/tasks');
+            if (!r.ok) throw new Error(`Tâches du jour indisponibles (erreur ${r.status})`);
+            const tasks = (await r.json()).tasks || [];
+            const maintenant = new Date();
+            const debut = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate());
+            const fin = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate(), 23, 59, 59);
+            const jour = [], glissees = [];
+            for (const t of tasks) {
+                if ((t.tags || []).includes('goal')) continue;
+                const wait = dateTW(t.wait);
+                if (wait && wait.getTime() > maintenant.getTime()) continue;
+                const sch = dateTW(t.scheduled), due = dateTW(t.due);
+                if (sch && sch.getTime() < debut.getTime()) glissees.push(t);
+                else if (sch && sch.getTime() <= fin.getTime()) jour.push(t);
+                else if (due && due.getTime() <= fin.getTime()) jour.push(t);
+            }
+            const ts = (t, c) => dateTW(t[c]).getTime();
+            glissees.sort((a, b) => ts(a, 'scheduled') - ts(b, 'scheduled'));
+            jour.sort((a, b) => {
+                if (a.scheduled && b.scheduled) return ts(a, 'scheduled') - ts(b, 'scheduled');
+                if (a.scheduled) return -1;
+                if (b.scheduled) return 1;
+                return ts(a, 'due') - ts(b, 'due');
+            });
+
+            const lj = $('accueil-aujourdhui-liste');
+            lj.textContent = '';
+            jour.forEach(t => lj.appendChild(ligneTache(t, false, debut, fin)));
+            const lg = $('accueil-glissees-liste');
+            lg.textContent = '';
+            glissees.forEach(t => lg.appendChild(ligneTache(t, true, debut, fin)));
+            $('accueil-glissees-nb').textContent = glissees.length;
+            $('accueil-glissees').hidden = glissees.length === 0;
+
+            $('accueil-aujourdhui-vide').hidden = jour.length > 0;
+            const total = $('accueil-aujourdhui-total');
+            total.hidden = jour.length === 0;
+            if (jour.length) {
+                let min = 0, sans = 0;
+                jour.forEach(t => { const d = dureeMinutes(t.estTime); if (d) min += d; else sans++; });
+                const parts = [`${jour.length} ${jour.length > 1 ? 'tâches' : 'tâche'}`];
+                if (min) parts.push(formaterMinutes(min));
+                if (sans) parts.push(`${sans} sans durée`);
+                total.textContent = parts.join(', ');
+            }
+            erreur.hidden = true;
+        } catch (e) {
+            erreur.textContent = e.message;
+            erreur.hidden = false;
+        }
+    }
+
     async function charger() {
+        await Promise.all([chargerObjectifs(), chargerJour()]);
+    }
+
+    async function chargerObjectifs() {
         const erreur = $('accueil-erreur');
         try {
             const r = await fetch('/api/goals');

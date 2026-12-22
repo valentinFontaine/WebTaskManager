@@ -135,6 +135,18 @@ date sans heure tombe à minuit, donc compte dès le matin) ; entre plusieurs, l
 (ce qui a glissé passe d'abord), à égalité la plus urgente. `GET /api/goals` renvoie `statut` et `prochaine`
 pour chaque objectif.
 
+Tâches prévues aujourd'hui (décidé le 2026-12-21, contrat `tests/accueil-aujourdhui.spec.js`) : tâches en
+attente hors `+goal` et hors sommeil, journée prise dans le fuseau local du navigateur. Y figurent celles dont
+le `scheduled` tombe aujourd'hui, et celles dont le `due` est aujourd'hui ou dépassé (avec la mention
+« échéance aujourd'hui / dépassée »). Celles dont le `scheduled` est passé (**glissées**) sont listées à part,
+« À replanifier », même si elles sont dues aujourd'hui : une tâche en retard doit être replanifiée (cf. revue
+hebdo). La revue hebdo y apparaît comme n'importe quelle tâche. Tri par `scheduled`, puis échéances seules ;
+total « N tâches, durée, M sans durée ». Nom = popup d'édition, coche = terminer, comme la prochaine tâche.
+
+À trier (décidé le 2026-12-21, pas encore construit) : tâche en attente **sans `estTime`**. Compté à part :
+**estimée mais non planifiée** (`estTime` posé, pas de `scheduled`), car une tâche non planifiée ne sera
+jamais faite. Restent ouverts : périmètre (bascule) et exclusions (`+goal`, revue hebdo, sommeil, bloquées).
+
 Ajout rapide : sans aucun champ obligatoire. On peut rattacher la tâche à un objectif dès la création via la
 popup d'édition existante, sans y être obligé.
 
