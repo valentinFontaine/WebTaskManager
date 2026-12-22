@@ -165,6 +165,8 @@ bloquées et la revue hebdo comptent. Simples nombres, sans lien tant que l'écr
 Ajout rapide : sans aucun champ obligatoire. On peut rattacher la tâche à un objectif dès la création via la
 popup d'édition existante, sans y être obligé.
 
+Bandeau « Revue hebdo à faire » (décidé le 2026-12-22, contrat `tests/accueil-revue.spec.js`) : la revue est reconnue au tag `+review`. Le bandeau s'affiche tant qu'une tâche `+review` en attente, hors sommeil, a son échéance passée (`due` ≤ maintenant) ; plusieurs : « (N en attente) ». Il **ignore le contexte** de la barre (la revue est transverse). Texte seul : la clôture qui solde les revues sautées viendra avec le lot 4.
+
 ### Revue hebdomadaire (10 minutes)
 
 1. **Fait** cette semaine : la liste, pour le plaisir (1 min).

@@ -61,3 +61,12 @@ button.tache-nom:hover { text-decoration: underline; }
     width: 100%; box-sizing: border-box; padding: 8px 10px;
     font-size: 15px; border: 1px solid #ccc; border-radius: 4px;
 }
+
+.accueil-revue {
+    margin: 0 0 1rem;
+    padding: 0.6rem 1rem;
+    border-left: 4px solid #d97706;
+    background: #fef3c7;
+    color: #78350f;
+    font-weight: 600;
+}

@@ -213,12 +213,37 @@
 
     // Contexte de la barre nav (All = chaine vide) : le filtre est fait par le serveur,
     // comme sur les autres pages (le filtre d'un contexte est une expression Taskwarrior).
+    function contexte() { return window.twNav ? window.twNav.getState().context : ''; }
     function avecContexte(url) {
-        const ctx = window.twNav ? window.twNav.getState().context : '';
+        const ctx = contexte();
         return ctx ? `${url}?context=${encodeURIComponent(ctx)}` : url;
     }
 
-    async function chargerJour() {
+    // --- Bandeau « Revue hebdo à faire » : tâche +review échue (docs/tags.md), hors contexte ---
+    function afficherRevue(tasks) {
+        const maintenant = Date.now();
+        const nb = (tasks || []).filter((t) => {
+            if (!(t.tags || []).includes('review')) return false;
+            const wait = dateTW(t.wait), due = dateTW(t.due);
+            return !(wait && wait.getTime() > maintenant) && due && due.getTime() <= maintenant;
+        }).length;
+        const b = $('accueil-revue');
+        b.textContent = nb > 1 ? `Revue hebdo à faire (${nb} en attente)` : 'Revue hebdo à faire';
+        b.hidden = nb === 0;
+    }
+
+    // Contexte actif : requete dediee sans filtre (en All, chargerJour fournit les taches).
+    async function chargerRevue() {
+        try {
+            const r = await fetch('/api/tasks?status=pending');
+            if (!r.ok) throw new Error();
+            afficherRevue((await r.json()).tasks);
+        } catch (e) {
+            afficherRevue([]);
+        }
+    }
+
+    async function chargerJour(revueAussi) {
         const erreur = $('accueil-aujourdhui-erreur');
         try {
             const r = await fetch(avecContexte('/api/tasks'));
@@ -267,12 +292,14 @@
                 total.textContent = parts.join(', ');
             }
             compter(tasks, maintenant);
+            if (revueAussi) afficherRevue(tasks);
             erreur.hidden = true;
         } catch (e) {
             erreur.textContent = e.message;
             erreur.hidden = false;
             $('accueil-a-trier').hidden = true;
             $('accueil-non-planifiees').hidden = true;
+            if (revueAussi) afficherRevue([]);
         }
     }
 
@@ -297,7 +324,8 @@
     }
 
     async function charger() {
-        await Promise.all([chargerObjectifs(), chargerJour()]);
+        const ctx = contexte();
+        await Promise.all([chargerObjectifs(), chargerJour(!ctx), ctx ? chargerRevue() : null]);
     }
 
     async function chargerObjectifs() {

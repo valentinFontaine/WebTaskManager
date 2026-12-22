@@ -30,6 +30,7 @@ Détail du modèle : `TaskWarriorPlanner/openspec/changes/ordonnanceur-par-contr
 | Tag | Sens |
 |---|---|
 | `+goal` | la tâche **est** un objectif, pas une action à faire : `description` = la phrase d'engagement, `project` = la racine dont tout le sous-arbre compte, `scheduled` = début, `due` = fin. Le reste de la fiche tient dans **une seule** annotation ASCII réécrite en entier, `goal: nature=frequency target=10 tolerance=20% slots=sat-13:00-17:00` (format : `objectifs.py`). Le planificateur doit l'ignorer : ce n'est pas du travail |
+| `+review` | la tâche **est** la revue hebdomadaire (`recur:weekly`, due le lundi, sans `until` ; cf. `docs/objectifs.md`). **Lu par le code** : l'accueil (`accueil.js`) affiche le bandeau « Revue hebdo à faire » tant qu'une tâche `+review` en attente, hors sommeil, a son échéance passée (`due` ≤ maintenant), quel que soit le contexte de la barre ; plusieurs en attente : leur nombre est affiché |
 
 ## Suivi des tiers (aucun code ne les lit encore)
 
