@@ -55,3 +55,9 @@ button.tache-nom:hover { text-decoration: underline; }
 }
 .tache-terminer:hover { background: #27ae60; color: #fff; }
 .accueil-compteurs { display: flex; gap: 16px; margin: 4px 0; color: #555; font-size: 14px; }
+
+.accueil-ajout { margin: 12px 0; }
+.accueil-ajout input {
+    width: 100%; box-sizing: border-box; padding: 8px 10px;
+    font-size: 15px; border: 1px solid #ccc; border-radius: 4px;
+}

@@ -127,6 +127,11 @@ La page d'accueil (sur PC). Au premier coup d'œil :
 
 Une bascule entre **contextes actifs** (par défaut) et **tout**.
 
+Ajout rapide (décidé le 2026-12-22, contrat `tests/accueil-ajout.spec.js`) : un champ texte en tête de page ;
+Entrée crée la tâche avec la description seule (`POST /api/task/add`), sans popup, et l'accueil se recharge.
+Le rattachement à un projet passe par le « + » de la barre nav (popup complète), dont l'ajout recharge aussi
+l'accueil. Aucun tag de contexte n'est ajouté : la tâche reste « à trier ».
+
 Prochaine tâche d'un objectif : la tâche planifiée (`scheduled`) sur le moment, posée en revue hebdo. À défaut,
 la plus urgente au sens de Taskwarrior dans le projet de l'objectif. Pas le solveur.
 Précisé le 2026-12-21 (contrat `test_objectifs_prochaine.py`) : candidates = tâches en attente du sous-arbre,

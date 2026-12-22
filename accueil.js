@@ -327,6 +327,43 @@
         }
     }
 
+    // Ajout rapide : la description seule, sans popup. Le rattachement passe par
+    // le « + » de la barre nav (popup complete), qui emet `tw-task-added`.
+    let ajoutEnCours = false;
+    async function ajouter(e) {
+        e.preventDefault();
+        const champ = $('accueil-ajout');
+        const erreur = $('accueil-ajout-erreur');
+        const description = champ.value.trim();
+        if (!description || ajoutEnCours) return;
+        ajoutEnCours = true;
+        try {
+            const r = await fetch('/api/task/add', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ description }),
+            });
+            const d = await r.json().catch(() => null);
+            if (!r.ok || !d || !d.success) {
+                const raison = (d && (d.error || d.detail || d.message)) || 'erreur ' + r.status + '.';
+                erreur.textContent = 'Ajout refusé : ' + raison;
+                erreur.hidden = false;
+                return;
+            }
+            erreur.hidden = true;
+            champ.value = '';
+            await charger();
+        } catch (err) {
+            erreur.textContent = "Erreur réseau lors de l'ajout.";
+            erreur.hidden = false;
+        } finally {
+            ajoutEnCours = false;
+        }
+    }
+
+    $('accueil-ajout-form').addEventListener('submit', ajouter);
+    document.addEventListener('tw-task-added', () => charger());
+
     initEditeur();
     charger();
 })();
