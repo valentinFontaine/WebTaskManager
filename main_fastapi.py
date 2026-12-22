@@ -893,6 +893,36 @@ async def get_modele_import_csv():
     return Response(content=MODELE_IMPORT_CSV, media_type="text/csv; charset=utf-8")
 
 
+# Manifeste de la PWA (contrat : test_pwa.py). Route dediee pour la meme raison
+# que le modele CSV : le type `application/manifest+json` ne figure pas dans la
+# table mimetypes de Windows. Pas de service worker : Chrome n'en exige plus pour
+# installer, et un cache hors ligne contredirait le `no-cache` du catch-all.
+# theme_color = couleur de la barre de navigation (nav.js) ; reprise dans le
+# <meta name="theme-color"> de chaque page.
+MANIFESTE_PWA = {
+    "name": "WebTaskManager",
+    "short_name": "Tâches",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "theme_color": "#2c3e50",
+    "background_color": "#2c3e50",
+    "icons": [
+        {"src": "/icons/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+        {"src": "/icons/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+        {"src": "/icons/icone-masquable-512.png", "sizes": "512x512", "type": "image/png",
+         "purpose": "maskable"},
+    ],
+}
+
+
+@app.get("/manifest.webmanifest")
+async def get_manifeste_pwa():
+    return Response(content=json.dumps(MANIFESTE_PWA, ensure_ascii=False),
+                    media_type="application/manifest+json; charset=utf-8",
+                    headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/api/projects")
 async def get_projects():
     """Get all unique projects from TaskWarrior, including completed tasks"""

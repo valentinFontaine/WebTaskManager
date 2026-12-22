@@ -680,8 +680,55 @@ def faisabilite(taskrc, sortie_dir, projet, echeance, cible_prod=False):
             'verdict': verdict}
 
 
+CHAMPS_CALCULES = ('id', 'urgency')
+
+
+def _lire_export(chemin):
+    try:
+        with open(chemin, encoding='utf-8') as f:
+            taches = json.load(f)
+    except (OSError, ValueError) as e:
+        raise WtmErreur('export illisible ({}) : {}'.format(chemin, e))
+    if not isinstance(taches, list):
+        raise WtmErreur('export illisible ({}) : liste de taches attendue'.format(chemin))
+    return {t['uuid']: t for t in taches}
+
+
+def _normaliser_tache(t):
+    n = {k: v for k, v in t.items() if k not in CHAMPS_CALCULES}
+    for k in ('tags', 'depends'):
+        if isinstance(n.get(k), list):
+            n[k] = sorted(n[k])
+    return n
+
+
+def comparer(export_a, export_b):
+    """Compare deux exports `task export` par uuid. Lecture seule.
+
+    Ignore les champs calcules (id, urgency) et l'ordre des tags/depends.
+    """
+    a, b = _lire_export(export_a), _lire_export(export_b)
+    resume = lambda t: {'uuid': t['uuid'], 'description': t.get('description', ''),
+                        'status': t.get('status'), 'modified': t.get('modified')}
+    differentes, identiques = [], 0
+    for uuid in sorted(a.keys() & b.keys()):
+        na, nb = _normaliser_tache(a[uuid]), _normaliser_tache(b[uuid])
+        if na == nb:
+            identiques += 1
+            continue
+        champs = sorted(k for k in na.keys() | nb.keys() if na.get(k) != nb.get(k))
+        ma, mb = na.get('modified', ''), nb.get('modified', '')
+        differentes.append({'uuid': uuid, 'description': na.get('description', ''),
+                            'champs': champs, 'modified_a': ma, 'modified_b': mb,
+                            'plus_recent': 'a' if ma > mb else 'b' if mb > ma else 'egal'})
+    return {'identiques': identiques,
+            'seulement_a': [resume(a[u]) for u in sorted(a.keys() - b.keys())],
+            'seulement_b': [resume(b[u]) for u in sorted(b.keys() - a.keys())],
+            'differentes': differentes}
+
+
 def main(argv=None):
-    """Point d'entree CLI ; rend 0, ou 2 sur WtmErreur."""
+    """Point d'entree CLI ; rend 0, ou 2 sur WtmErreur (comparer : 1 si ecart)."""
     p = argparse.ArgumentParser(prog='wtm')
     sub = p.add_subparsers(dest='cmd', required=True)
     c = sub.add_parser('copie')
@@ -710,8 +757,24 @@ def main(argv=None):
         sp = sub.add_parser(nom)
         sp.add_argument('--taskrc', required=True)
         sp.add_argument('--cible-prod', action='store_true')
+    co = sub.add_parser('comparer')
+    co.add_argument('export_a')
+    co.add_argument('export_b')
     args = p.parse_args(argv)
     try:
+        if args.cmd == 'comparer':
+            res = comparer(args.export_a, args.export_b)
+            print('{} identique(s), {} seulement dans A, {} seulement dans B, {} differente(s)'
+                  .format(res['identiques'], len(res['seulement_a']), len(res['seulement_b']),
+                          len(res['differentes'])))
+            for cote, cle in (('A', 'seulement_a'), ('B', 'seulement_b')):
+                for t in res[cle]:
+                    print('  seulement dans {} : {} [{}] {}'.format(
+                        cote, t['uuid'], t['status'], t['description']))
+            for d in res['differentes']:
+                print('  differente : {} {} ; champs {} ; plus recente : {}'.format(
+                    d['uuid'], d['description'], ', '.join(d['champs']), d['plus_recent']))
+            return 0 if not (res['seulement_a'] or res['seulement_b'] or res['differentes']) else 1
         if args.cmd == 'copie':
             print(copier(args.source, args.dest))
         elif args.cmd == 'audit':

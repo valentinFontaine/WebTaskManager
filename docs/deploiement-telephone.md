@@ -34,7 +34,12 @@ L'étage staging valide donc ce que lui seul peut valider — **le binaire Taskw
 à travers la vraie API** — et non la couche navigateur, qui est identique sur PC et téléphone et
 reste couverte par l'étage dev-pc. Concrètement, `deploy.sh` enchaîne :
 
-1. refus si Syncthing tourne ;
+1. refus si Syncthing tourne — sauf si le `taskrc` de prod du téléphone (`~/.taskrc` ou
+   `~/.config/task/taskrc`) nomme un serveur (`sync.server.url`) : après la bascule vers la synchro
+   taskchampion, Syncthing ne partage plus `~/.task` et doit tourner pour les instantanés du serveur.
+   Avant la bascule, ce refus est probablement **inopérant** : Syncthing est l'app Android
+   `com.nutomic.syncthingandroid`, d'un autre utilisateur Linux, que `pidof`/`pgrep` sous Termux ne
+   voient pas (non vérifié) ;
 2. refus si le clone de staging manque, ou si son arbre de travail est sale ;
 3. mise à jour du clone de staging sur `master` ;
 4. `pytest` (mocké) dans le venv de staging ;
