@@ -8,25 +8,28 @@
     <script src="nav.js"></script>
     <link rel="stylesheet" href="task-card-styles.css">
     <link rel="stylesheet" href="task-editor-styles.css">
+    <link rel="stylesheet" href="objectif-card.css">
     <link rel="stylesheet" href="accueil.css">
     <script src="task-editor.js"></script>
     <script src="task-card.js"></script>
+    <script src="objectif-card.js"></script>
 </head>
 <body>
 <div class="container" id="accueil-page">
     <header>
         <div class="header-content">
             <h1>Accueil</h1>
+            <a id="accueil-revue-lien" href="revue.html">Revue hebdo</a>
         </div>
     </header>
 
-    <p id="accueil-revue" class="accueil-revue" role="status" hidden></p>
+    <a id="accueil-revue" class="accueil-revue" href="revue.html" hidden></a>
 
     <p id="accueil-erreur" class="accueil-erreur" hidden></p>
     <p id="accueil-message" class="accueil-message" hidden></p>
 
     <h2 class="accueil-titre">Objectifs</h2>
-    <ul id="accueil-objectifs" class="accueil-objectifs"></ul>
+    <ul id="accueil-objectifs" class="objectifs-liste"></ul>
 
     <p id="accueil-vide" class="accueil-vide" hidden>
         Aucun objectif pour l'instant. <a href="goals.html">Définir un objectif (revue trimestrielle)</a>
@@ -54,7 +57,6 @@
         <ul id="accueil-illisibles" class="accueil-illisibles" hidden></ul>
     </div>
 </div>
-<!-- task-card-templates -->
 <script src="accueil.js"></script>
 </body>
 </html>

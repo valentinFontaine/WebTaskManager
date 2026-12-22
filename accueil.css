@@ -1,35 +1,6 @@
 [hidden] { display: none !important; }
-.accueil-objectifs, .accueil-illisibles { list-style: none; padding: 0; margin: 8px 0 16px; }
-.accueil-objectifs li {
-    padding: 12px 14px; margin-bottom: 12px; background: #fff;
-    border: 1px solid #ddd; border-radius: 8px;
-}
+.accueil-illisibles { list-style: none; padding: 0; margin: 8px 0 16px; }
 .accueil-illisibles li { padding: 8px 10px; border-bottom: 1px solid #ddd; color: #a33; }
-.objectif-tete { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.objectif-phrase { font-weight: 700; font-size: 1.05rem; }
-.objectif-meta { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0; font-size: 13px; color: #555; }
-.objectif-barre { position: relative; height: 10px; margin: 8px 0 4px; background: #e6e6e6; border-radius: 5px; }
-.objectif-barre-fait { height: 100%; background: #888; border-radius: 5px; }
-.objectif-barre-attendu { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #222; }
-.objectif-barre[data-statut="a_l_heure"] .objectif-barre-fait,
-.objectif-barre[data-statut="atteint"] .objectif-barre-fait { background: #27ae60; }
-.objectif-barre[data-statut="a_risque"] .objectif-barre-fait { background: #e67e22; }
-.objectif-barre[data-statut="en_retard"] .objectif-barre-fait,
-.objectif-barre[data-statut="non_atteint"] .objectif-barre-fait { background: #c0392b; }
-.objectif-libelle { margin: 10px 0 4px; font-size: 12px; color: #777; text-transform: uppercase; }
-.objectif-projet { color: #555; font-family: monospace; font-size: 13px; background: #f0f0f0; padding: 1px 6px; border-radius: 4px; }
-.objectif-statut {
-    padding: 2px 10px; border-radius: 10px; font-size: 13px; color: #fff; background: #888;
-    white-space: nowrap;
-}
-.objectif-statut[data-statut="a_l_heure"],
-.objectif-statut[data-statut="atteint"] { background: #27ae60; }
-.objectif-statut[data-statut="a_risque"] { background: #e67e22; }
-.objectif-statut[data-statut="en_retard"],
-.objectif-statut[data-statut="non_atteint"] { background: #c0392b; }
-.objectif-avancement { color: #444; font-size: 14px; }
-.objectif-prochaine { color: #666; font-size: 14px; }
-.objectif-sans-duree { color: #b9770e; font-size: 13px; }
 .accueil-erreur { color: #c0392b; margin: 12px 0; }
 .accueil-message { margin: 12px 0; color: #1e7d45; }
 .accueil-message.erreur { color: #c0392b; }
@@ -53,6 +24,7 @@
 }
 
 .accueil-revue {
+    display: block;
     margin: 0 0 1rem;
     padding: 0.6rem 1rem;
     border-left: 4px solid #d97706;
@@ -60,3 +32,5 @@
     color: #78350f;
     font-weight: 600;
 }
+.accueil-revue { text-decoration: none; }
+.accueil-revue:hover { text-decoration: underline; }

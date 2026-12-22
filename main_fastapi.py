@@ -25,6 +25,7 @@ import import_csv
 import decoupage
 import objectifs
 import vue_ensemble
+import revue
 from config import (
     DEVELOPER_MODE, DEBUG_FILE, TASK_TIMEOUT, KANBAN_COLUMNS,
     NOTIFICATION_TIMEOUT, CONTEXT_CACHE_TTL,
@@ -1617,6 +1618,64 @@ def lire_vue_ensemble(projet: List[str] = Query([]), cible: str = "",
     return vue_ensemble.construire_vue(
         taches, terminees, datetime.now(timezone.utc), projets=[p for p in projet if p.strip()],
         cible=cible, essai=essais, visibles=visibles, tags_qui=tags_qui())
+
+
+# ----- Revue hebdomadaire (revue.py, contrat test_revue.py) -----------------
+
+def _revue_programmee(en_attente):
+    """Vrai s'il existe deja une +review, en attente ou recurrente."""
+    return (any("review" in (t.get("tags") or []) for t in en_attente)
+            or bool(_exporter_json('task +review status:recurring export')))
+
+
+@app.get("/api/revue")
+def lire_revue():
+    """Etat de la revue hebdomadaire. Lecture seule, hors contexte."""
+    maintenant = datetime.now().astimezone()
+    en_attente = _exporter_json('task status:pending export')
+    # `end.after` est strict, d'ou la seconde retiree.
+    depuis = (maintenant.astimezone(timezone.utc)
+              - timedelta(days=revue.JOURS_FAITES, seconds=1)).strftime('%Y%m%dT%H%M%SZ')
+    terminees = _exporter_json(f'task status:completed end.after:{depuis} export')
+    return {**revue.etat(en_attente, terminees, maintenant),
+            "programmee": _revue_programmee(en_attente)}
+
+
+@app.post("/api/revue/clore")
+def clore_revue():
+    """Solde toutes les revues echues, si plus rien n'est en retard ni a trier."""
+    etat = revue.etat(_exporter_json('task status:pending export'), [],
+                      datetime.now().astimezone())
+    if not etat["revues"]:
+        raise HTTPException(status_code=409, detail="Aucune revue à clore")
+    if not etat["peut_clore"]:
+        retard, tri = len(etat["en_retard"]), len(etat["a_trier"])
+        restes = []
+        if retard:
+            restes.append(f"{retard} {'tâches' if retard > 1 else 'tâche'} en retard")
+        if tri:
+            restes.append(f"{tri} {'tâches' if tri > 1 else 'tâche'} à trier")
+        raise HTTPException(status_code=409, detail=f"Il reste {' et '.join(restes)}")
+
+    uuids = [t.get("uuid") or "" for t in etat["revues"]]
+    if not all(_est_uuid_canonique(u) for u in uuids):
+        raise HTTPException(status_code=502, detail="Export Taskwarrior illisible : uuid invalide")
+    for uuid in uuids:
+        resultat = run_task_command(f'task rc.confirmation=off {uuid} done')
+        if not resultat.success:
+            raise HTTPException(status_code=502, detail=f"Erreur Taskwarrior : {resultat.stderr}")
+    return {"closes": len(uuids)}
+
+
+@app.post("/api/revue/programmer")
+def programmer_revue():
+    """Cree la revue recurrente du lundi, une seule fois."""
+    if _revue_programmee(_exporter_json('task status:pending export')):
+        raise HTTPException(status_code=409, detail="La revue est déjà programmée")
+    resultat = run_task_command('task add "Revue hebdo" +review recur:weekly due:monday')
+    if not resultat.success:
+        raise HTTPException(status_code=502, detail=f"Erreur Taskwarrior : {resultat.stderr}")
+    return {"success": True}
 
 
 # Catch-all route for static files (must be last)

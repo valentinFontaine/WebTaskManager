@@ -57,6 +57,7 @@
 
     const PAGES = [
         { id: 'accueil',  href: '/accueil.html',          label: 'Accueil'  },
+        { id: 'revue',    href: '/revue.html',            label: 'Revue'    },
         { id: 'tasks',    href: '/index.html',            label: 'List'     },
         { id: 'kanban',   href: '/kanban.html',           label: 'Kanban'   },
         { id: 'calendar', href: '/calendar-planner.html', label: 'Calendar' },
@@ -126,6 +127,7 @@
         if (p.endsWith('vue-ensemble.html'))     return 'vue';
         if (p.endsWith('import.html'))           return 'import';
         if (p.endsWith('goals.html'))            return 'goals';
+        if (p.endsWith('revue.html'))            return 'revue';
         return 'tasks';
     }
     function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }

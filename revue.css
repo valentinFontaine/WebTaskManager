@@ -1,0 +1,14 @@
+[hidden] { display: none !important; }
+.revue-titre { margin: 20px 0 6px; }
+.revue-faites, .revue-taches { list-style: none; padding: 0; margin: 4px 0 12px; }
+.revue-faites li { display: flex; gap: 10px; padding: 4px 10px; border-bottom: 1px solid #ddd; }
+.revue-date { font-family: monospace; color: #555; }
+.revue-taches li { margin-bottom: 6px; }
+.revue-taches .task-card { margin-bottom: 0; }
+.revue-vide { margin: 8px 0; color: #555; }
+.revue-pied { margin: 24px 0; }
+.revue-pied button { margin-right: 8px; }
+.revue-erreur { color: #c0392b; margin: 8px 0; }
+.revue-message { color: #1e7d45; margin: 8px 0; }
+.revue-blocage { color: #78350f; margin: 8px 0; }
+.revue-pied button:disabled { opacity: 0.45; cursor: not-allowed; }

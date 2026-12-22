@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Revue hebdo</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="nav.js"></script>
+    <link rel="stylesheet" href="task-card-styles.css">
+    <link rel="stylesheet" href="task-editor-styles.css">
+    <link rel="stylesheet" href="objectif-card.css">
+    <link rel="stylesheet" href="revue.css">
+    <script src="task-editor.js"></script>
+    <script src="task-card.js"></script>
+    <script src="objectif-card.js"></script>
+</head>
+<body>
+<div class="container" id="revue-page">
+    <header>
+        <div class="header-content">
+            <h1>Revue hebdo</h1>
+        </div>
+    </header>
+
+    <h2 id="revue-faites-titre" class="revue-titre">Fait cette semaine</h2>
+    <p id="revue-faites-vide" class="revue-vide" hidden>Rien de fait cette semaine</p>
+    <ul id="revue-faites" class="revue-faites"></ul>
+
+    <h2 id="revue-objectifs-titre" class="revue-titre">Objectifs</h2>
+    <p id="revue-objectifs-vide" class="revue-vide" hidden>Aucun objectif</p>
+    <ul id="revue-objectifs" class="objectifs-liste"></ul>
+
+    <h2 id="revue-en-retard-titre" class="revue-titre">En retard</h2>
+    <p><a id="revue-replanifier" href="calendar-planner.html">Replanifier au calendrier</a></p>
+    <p id="revue-en-retard-vide" class="revue-vide" hidden>Rien en retard</p>
+    <ul id="revue-en-retard" class="revue-taches"></ul>
+
+    <h2 id="revue-a-trier-titre" class="revue-titre">À trier</h2>
+    <p id="revue-a-trier-vide" class="revue-vide" hidden>Rien à trier</p>
+    <ul id="revue-a-trier" class="revue-taches"></ul>
+    <p id="revue-a-trier-suite" class="revue-vide" hidden></p>
+
+    <h2 id="revue-semaine-titre" class="revue-titre">Semaine à venir</h2>
+    <p><a id="revue-planifier" href="calendar-planner.html">Planifier au calendrier</a></p>
+    <p id="revue-semaine-vide" class="revue-vide" hidden>Rien de planifié</p>
+    <ul id="revue-semaine" class="revue-taches"></ul>
+
+    <footer class="revue-pied">
+        <p id="revue-erreur" class="revue-erreur" role="alert" hidden></p>
+        <p id="revue-message" class="revue-message" role="status" hidden></p>
+        <p id="revue-blocage" class="revue-blocage" hidden></p>
+        <button id="revue-clore" class="btn btn-primary" type="button" disabled>Clore la revue</button>
+        <button id="revue-programmer" class="btn" type="button" hidden>Programmer la revue chaque lundi</button>
+    </footer>
+</div>
+<script src="revue.js"></script>
+</body>
+</html>

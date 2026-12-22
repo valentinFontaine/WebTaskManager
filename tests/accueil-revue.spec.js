@@ -9,7 +9,8 @@
  *   Une tâche +review sans due, ou due plus tard, ne compte pas.
  *   #accueil-revue : masqué s'il n'y a aucune revue en attente ;
  *                    sinon « Revue hebdo à faire », et si N ≥ 2 : « Revue hebdo à faire (N en attente) ».
- *   Texte seul : pas de bouton (la clôture qui solde les revues sautées viendra avec le lot 4).
+ *   C'est un lien vers revue.html, où l'on fait et clôt la revue ; pas de bouton ici.
+ *   #accueil-revue-lien, toujours visible, y mène aussi hors échéance.
  *
  * ## Contexte de la barre nav : ignoré
  *   La revue est transverse. Contexte All : le bandeau se calcule sur la même réponse de /api/tasks
@@ -85,6 +86,20 @@ test.describe('Accueil : bandeau « Revue hebdo à faire »', () => {
     await expect(bandeau(page)).toBeVisible();
     await expect(bandeau(page)).toHaveText('Revue hebdo à faire');
     await expect(bandeau(page).locator('button')).toHaveCount(0);
+  });
+
+  test('le bandeau mène à la revue', async ({ page }) => {
+    await simuler(page, { taches: [DUE_CE_MATIN] });
+    await ouvrir(page);
+    await bandeau(page).click();
+    await expect(page).toHaveURL(/\/revue\.html$/);
+  });
+
+  test('sans revue échue, un lien y mène quand même', async ({ page }) => {
+    await simuler(page, { taches: [] });
+    await ouvrir(page);
+    await expect(page.locator('#accueil-revue-lien')).toHaveAttribute('href', /revue\.html$/);
+    await expect(page.locator('#accueil-revue-lien')).toBeVisible();
   });
 
   test('deux revues en attente : leur nombre est affiché', async ({ page }) => {

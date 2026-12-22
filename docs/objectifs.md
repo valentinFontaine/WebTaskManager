@@ -179,7 +179,7 @@ bloquées et la revue hebdo comptent. « À trier » est un simple nombre tant q
 Ajout rapide : sans aucun champ obligatoire. On peut rattacher la tâche à un objectif dès la création via la
 popup d'édition existante, sans y être obligé.
 
-Bandeau « Revue hebdo à faire » (décidé le 2026-12-22, contrat `tests/accueil-revue.spec.js`) : la revue est reconnue au tag `+review`. Le bandeau s'affiche tant qu'une tâche `+review` en attente, hors sommeil, a son échéance passée (`due` ≤ maintenant) ; plusieurs : « (N en attente) ». Il **ignore le contexte** de la barre (la revue est transverse). Texte seul : la clôture qui solde les revues sautées viendra avec le lot 4.
+Bandeau « Revue hebdo à faire » (décidé le 2026-12-22, contrat `tests/accueil-revue.spec.js`) : la revue est reconnue au tag `+review`. Le bandeau s'affiche tant qu'une tâche `+review` en attente, hors sommeil, a son échéance passée (`due` ≤ maintenant) ; plusieurs : « (N en attente) ». Il **ignore le contexte** de la barre (la revue est transverse). C'est un lien vers `revue.html`, que l'en-tête de l'accueil propose aussi en permanence.
 
 ### Revue hebdomadaire (10 minutes)
 
@@ -200,6 +200,17 @@ retard doit être replanifiée, sinon elle ne sera jamais refaite.
 La revue est une tâche récurrente classique (`recur:weekly`, due le lundi, sans `until`). La clore = revue faite,
 et **solde les revues précédentes restées en attente** : une seule revue à faire à la fois, et le bandeau de
 l'accueil peut afficher le nombre de revues sautées.
+
+Première version (2026-12-22, contrats `test_revue.py` et `tests/revue.spec.js`) : `revue.html`, sans nouveau
+stockage. Elle montre le fait des 7 derniers jours, l'état des objectifs (même carte que l'accueil), les tâches en
+retard, à trier, et la semaine à venir ; on replanifie dans le calendrier. Elle ignore le contexte de la barre.
+
+- « En retard » : `scheduled` avant aujourd'hui, ou `due` avant aujourd'hui sans `scheduled` à venir. Replanifier
+  suffit à en sortir. « À trier » : même définition que l'accueil, mais sans la revue elle-même.
+- La condition de clôture est vérifiée par le serveur (`POST /api/revue/clore`), qui solde toutes les `+review` échues.
+- Aucune revue dans la base : la page propose de la programmer (`recur:weekly due:monday`).
+- **Pas encore fait**, faute de stockage décidé : la phrase par objectif, le prévu contre réel (photo du plan) et le
+  marquage des 3 priorités.
 
 ### Tri quotidien
 

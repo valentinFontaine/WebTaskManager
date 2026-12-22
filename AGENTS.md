@@ -201,6 +201,7 @@ Tout passe par `run_task_command()` (`main_fastapi.py`), qui appelle
 | `task rc.confirmation=off <id> delete` | `DELETE /api/task/{id}/delete` |
 | `task rc.confirmation=off <id> modify …` | `PUT /api/task/{id}/modify` |
 | `task add "<desc>" …` puis `task +LATEST export` | `POST /api/task/add` |
+| `task +review status:recurring export`, `task rc.confirmation=off <uuid> done`, `task add "Revue hebdo" +review recur:weekly due:monday` | `GET /api/revue`, `POST /api/revue/clore`, `POST /api/revue/programmer` (`revue.py`) |
 | `task add …` ×n, puis `task rc.confirmation=off <uuid> modify +milestone estTime:30min depends:…` | `POST /api/task/{uuid}/split` (`decoupage.py`) |
 | `task status:pending export` puis `task <jalon> done` | `POST /api/task/{id}/done` (clôture des jalons) |
 | `task export`, `task import <fichier UTF-8>`, `task rc.confirmation=off <uuid> delete` (annulation d'une création seulement) | serveur MCP `tools/mcp_taskwarrior.py` (lots proposés, appliqués, annulés ; base fixée par `WTM_MCP_TASKRC`, état hors de la base dans `WTM_MCP_ETAT`). Spec : `openspec/changes/serveur-mcp-taskwarrior/` |
