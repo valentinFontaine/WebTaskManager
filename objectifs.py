@@ -119,6 +119,10 @@ def lire_annotation(texte):
 
 # --- validation ---------------------------------------------------------------
 
+# Un tag Taskwarrior : ni espace, ni signe, ni virgule ; il commence par une lettre.
+_TAG_RE = re.compile(r"[^\W\d_]\w*")
+
+
 def valider_fiche(fiche):
     erreurs = []
     if not (fiche.get("phrase") or "").strip():
@@ -147,6 +151,10 @@ def valider_fiche(fiche):
             erreurs.append("La cible doit etre un entier strictement positif.")
         if not _entier(tolerance) or not 1 <= tolerance <= 99:
             erreurs.append("La tolerance doit etre un entier entre 1 et 99 (%).")
+
+    for tag in fiche.get("tags") or []:
+        if not isinstance(tag, str) or not _TAG_RE.fullmatch(tag):
+            erreurs.append("Tag invalide : %r (une lettre, puis lettres, chiffres ou _)." % (tag,))
 
     valides = []
     for c in fiche.get("creneaux") or []:
@@ -184,6 +192,7 @@ def lire_fiche(tache):
         "projet": tache.get("project"),
         "debut": tache.get("scheduled"),
         "fin": tache.get("due"),
+        "tags": [t for t in (tache.get("tags") or []) if t != TAG],
     }
     fiche.update(lire_annotation(derniere["description"]))
     return fiche
@@ -208,6 +217,8 @@ def tache_pour_import(existante, fiche, maintenant, uuid=None):
         tags = tache.setdefault("tags", [])
         if TAG not in tags:
             tags.append(TAG)
+    if fiche.get("tags") is not None:
+        tache["tags"] = [TAG] + [t for t in dict.fromkeys(fiche["tags"]) if t != TAG]
     tache["description"] = fiche["phrase"]
     tache["project"] = fiche["projet"]
     tache["scheduled"] = fiche["debut"]

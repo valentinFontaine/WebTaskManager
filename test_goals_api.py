@@ -385,3 +385,115 @@ class TestProchaine:
     def test_sans_candidate_prochaine_nulle(self):
         r, _ = TestStatut().lister([livrable()])
         assert r.json()["goals"][0]["prochaine"] is None
+
+
+# --- GET : filtre de contexte (accueil, bascule de la barre nav) ---------------
+#
+# GET /api/goals?context=<nom> ne garde que les objectifs (et fiches illisibles)
+# qui satisfont le filtre de lecture du contexte. Ce filtre est une expression
+# Taskwarrior arbitraire (`+pro or +x`, `project:X`) : on ne la reinterprete pas
+# en Python, on la confie a UNE commande `task "(<filtre>)" +goal status:pending export`.
+# Statut et prochaine tache restent calcules sur tout le sous-arbre de l'objectif :
+# une tache du projet sans le tag du contexte compte quand meme.
+# Contexte vide ou inconnu : aucun filtre, aucune commande de plus (comme /api/tasks).
+
+CTX = {"pro": "+pro", "perso": "+perso or project:Maison"}
+PRO = "eeeeeeee-eeee-4eee-8eee-000000000001"
+
+
+class TestContexte:
+    def lister(self, url, dans_le_contexte):
+        """`dans_le_contexte` : uuids que renvoie l'export filtre par le contexte."""
+        pro = livrable(uuid=PRO, description="SRMix US", tags=["goal", "pro"])
+        cassee = tache_objectif(uuid="ffffffff-ffff-4fff-8fff-ffffffffffff",
+                                description="Cassé", tags=["goal", "pro"],
+                                annotations=[{"entry": "20261201T080000Z",
+                                              "description": "goal: nature=bidon"}])
+        en_attente = [tache_objectif(), pro, cassee]
+        commandes = []
+
+        def faux(cmd):
+            commandes.append(cmd)
+            if cmd == "task status:pending export":
+                return ok(json.dumps(en_attente))
+            if cmd.startswith("task status:completed"):
+                return ok("[]")
+            if cmd.endswith(" export") and "+goal" in cmd:
+                return ok(json.dumps([t for t in en_attente
+                                      if t["uuid"] in dans_le_contexte]))
+            return ko("commande inattendue : " + cmd)
+
+        with patch("main_fastapi.run_task_command", side_effect=faux), \
+                patch("main_fastapi.get_context_filters", return_value=CTX), \
+                patch("main_fastapi._horodatage_tw", return_value=MAINTENANT):
+            r = client.get(url)
+        return r, commandes
+
+    def test_contexte_connu_filtre_les_objectifs(self):
+        r, commandes = self.lister("/api/goals?context=pro", {PRO})
+        assert r.status_code == 200, r.text
+        assert [g["uuid"] for g in r.json()["goals"]] == [PRO]
+
+    def test_filtre_confie_a_taskwarrior_entre_guillemets_et_parentheses(self):
+        r, commandes = self.lister("/api/goals?context=perso", {G})
+        assert r.status_code == 200, r.text
+        filtrees = [c for c in commandes if "+goal" in c]
+        assert len(filtrees) == 1, commandes
+        assert '"(+perso or project:Maison)"' in filtrees[0]
+        assert "status:pending" in filtrees[0]
+        assert [g["uuid"] for g in r.json()["goals"]] == [G]
+
+    def test_fiche_illisible_hors_contexte_masquee(self):
+        r, _ = self.lister("/api/goals?context=perso", {G})
+        assert r.json()["illisibles"] == []
+
+    def test_fiche_illisible_dans_le_contexte_gardee(self):
+        r, _ = self.lister("/api/goals?context=pro",
+                           {PRO, "ffffffff-ffff-4fff-8fff-ffffffffffff"})
+        assert [i["uuid"] for i in r.json()["illisibles"]] == [
+            "ffffffff-ffff-4fff-8fff-ffffffffffff"]
+
+    def test_sans_contexte_aucune_commande_de_plus(self):
+        r, commandes = self.lister("/api/goals", set())
+        assert r.status_code == 200, r.text
+        assert not [c for c in commandes if "+goal" in c]
+        assert len(r.json()["goals"]) == 2
+
+    def test_contexte_inconnu_ignore(self):
+        r, commandes = self.lister("/api/goals?context=bidon", set())
+        assert r.status_code == 200, r.text
+        assert not [c for c in commandes if "+goal" in c]
+        assert len(r.json()["goals"]) == 2
+
+    def test_prochaine_hors_du_tag_du_contexte(self):
+        # La tache du projet ne porte pas +pro : elle reste la prochaine de l'objectif pro.
+        a_faire = {"uuid": "abababab-abab-4bab-8bab-000000000001", "id": 9,
+                   "status": "pending", "description": "Commander les pièces",
+                   "project": "SRMix.US.achats", "urgency": 5.0, "tags": [],
+                   "entry": "20261201T080000Z"}
+        pro = livrable(uuid=PRO, description="SRMix US", tags=["goal", "pro"])
+
+        def faux(cmd):
+            if cmd == "task status:pending export":
+                return ok(json.dumps([pro, a_faire]))
+            if "+goal" in cmd:
+                return ok(json.dumps([pro]))
+            return ok("[]")
+
+        with patch("main_fastapi.run_task_command", side_effect=faux), \
+                patch("main_fastapi.get_context_filters", return_value=CTX), \
+                patch("main_fastapi._horodatage_tw", return_value=MAINTENANT):
+            r = client.get("/api/goals?context=pro")
+        assert r.status_code == 200, r.text
+        assert r.json()["goals"][0]["prochaine"]["uuid"] == a_faire["uuid"]
+
+    def test_echec_de_l_export_filtre_502(self):
+        def faux(cmd):
+            if "+goal" in cmd:
+                return ko("boom")
+            return ok(json.dumps([tache_objectif()]) if "pending" in cmd else "[]")
+
+        with patch("main_fastapi.run_task_command", side_effect=faux), \
+                patch("main_fastapi.get_context_filters", return_value=CTX):
+            r = client.get("/api/goals?context=pro")
+        assert r.status_code == 502

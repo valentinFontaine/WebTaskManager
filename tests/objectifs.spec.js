@@ -51,7 +51,7 @@ const ORIENTATION = {
   uuid: G2, phrase: "Séances d'orientation", projet: 'Perso.Orientation',
   debut: '20261231T230000Z', fin: '20270331T215959Z',
   nature: 'frequency', cible: 8, tolerance: 20,
-  creneaux: [{ jour: 'sat', debut: '13:00', fin: '17:00' }],
+  creneaux: [{ jour: 'sat', debut: '13:00', fin: '17:00' }], tags: ['perso'],
 };
 
 /** Simule l'API ; rend les compteurs et les corps recus. */
@@ -152,6 +152,7 @@ test.describe('Page Objectifs', () => {
       debut: '20261231T230000Z', fin: '20270331T215959Z',
       projet: 'Perso.Orientation',
       creneaux: [{ jour: 'sat', debut: '13:00', fin: '17:00' }],
+      tags: [],
     });
     await expect.poll(() => etat.lectures).toBeGreaterThan(lecturesAvant);
     await expect(page.locator(`#objectifs-liste li[data-uuid="${G2}"]`)).toContainText("Séances d'orientation");
@@ -254,7 +255,7 @@ test.describe('Page Objectifs', () => {
     expect(etat.puts[0].corps).toEqual({
       phrase: "Séances d'orientation", nature: 'frequency', cible: 10, tolerance: 20,
       debut: '20261231T230000Z', fin: '20270331T215959Z',
-      projet: 'Perso.Orientation', creneaux: [],
+      projet: 'Perso.Orientation', creneaux: [], tags: ['perso'],
     });
   });
 
@@ -319,5 +320,33 @@ test.describe('Page Objectifs', () => {
     await expect(page.locator('#objectif-fin')).toHaveValue('02/04/2027');
     await page.fill('#objectif-debut-calendrier', '2027-01-01');
     await expect(page.locator('#objectif-debut')).toHaveValue('01/01/2027');
+  });
+
+  // Tags (2026-12-22) : un objectif appartient a un contexte par ses tags, comme une tache.
+  // Saisie libre separee par espaces ou virgules, `+` initial tolere ; liste vide permise.
+  test('tags : pre-remplis a la modification, saisis librement, envoyes en liste', async ({ page }) => {
+    const etat = await simuler(page, { goals: [GREC, ORIENTATION] });
+    await ouvrir(page);
+    await page.locator(`#objectifs-liste li[data-uuid="${G2}"] .objectif-modifier`).click();
+    await expect(page.locator('#objectif-tags')).toHaveValue('perso');
+    await page.fill('#objectif-tags', '+perso, sport  +plein_air');
+    await page.click('#objectif-enregistrer');
+    await expect.poll(() => etat.puts.length).toBe(1);
+    expect(etat.puts[0].corps.tags).toEqual(['perso', 'sport', 'plein_air']);
+  });
+
+  test('tags : nouvel objectif, champ vide au depart', async ({ page }) => {
+    await simuler(page, { goals: [ORIENTATION] });
+    await ouvrir(page);
+    await page.locator(`#objectifs-liste li[data-uuid="${G2}"] .objectif-modifier`).click();
+    await page.click('#objectif-annuler');
+    await page.click('#objectif-nouveau');
+    await expect(page.locator('#objectif-tags')).toHaveValue('');
+  });
+
+  test('tags affiches dans la liste', async ({ page }) => {
+    await simuler(page, { goals: [ORIENTATION] });
+    await ouvrir(page);
+    await expect(page.locator(`#objectifs-liste li[data-uuid="${G2}"] .objectif-detail`)).toContainText('+perso');
   });
 });

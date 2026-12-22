@@ -59,6 +59,7 @@
         else if (g.cible != null) bouts.push(`cible ${g.cible}`);
         if (g.tolerance != null) bouts.push(`tolérance ${g.tolerance} %`);
         if (g.projet) bouts.push(g.projet);
+        if ((g.tags || []).length) bouts.push(g.tags.map((t) => '+' + t).join(' '));
         const d = twVersDate(g.debut), f = twVersDate(g.fin);
         if (d || f) bouts.push(`${d} → ${f}`);
         return bouts.join(' · ');
@@ -153,6 +154,7 @@
         $('objectif-debut').value = g ? twVersDate(g.debut) : '';
         $('objectif-fin').value = g ? twVersDate(g.fin) : '';
         $('objectif-projet').value = g && g.projet ? g.projet : '';
+        $('objectif-tags').value = g ? (g.tags || []).join(' ') : '';
         $('objectif-creneaux').replaceChildren();
         if (g) for (const c of g.creneaux || []) ajouterCreneau(c);
         majNature();
@@ -185,6 +187,8 @@
             fin: dateVersTw($('objectif-fin').value, true),
             projet: $('objectif-projet').value,
             creneaux,
+            // Espaces ou virgules, `+` initial tolere : c'est ainsi qu'on ecrit un tag.
+            tags: $('objectif-tags').value.split(/[\s,]+/).map((t) => t.replace(/^\+/, '')).filter(Boolean),
         };
     }
 

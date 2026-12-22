@@ -46,7 +46,7 @@ Chaque objectif se lit **à travers les tâches de son projet racine** (`SRMix.U
 | Cible | **un seul chiffre**, qui est l'engagement ; le dépassement est du bonus |
 | Début, fin | propres à l'objectif |
 | Projet racine | tout le sous-arbre est concerné |
-| Pro ou perso | déduit du contexte du projet |
+| Tags | tags libres de la tâche objectif (hors `+goal`) ; c'est par eux qu'un objectif appartient à un contexte (`+pro`, `+perso`…), comme toute tâche (décidé le 2026-12-22) |
 | Délai de renouvellement | fréquence et temps uniquement (voir plus bas) |
 | Tolérance | fixée à la création ; un objectif « tous les jours sans exception » est refusé |
 | Créneaux | les créneaux exclusifs de la semaine type |
@@ -126,6 +126,14 @@ La page d'accueil (sur PC). Au premier coup d'œil :
 - un bandeau « revue hebdo à faire » tant qu'elle n'est pas faite.
 
 Une bascule entre **contextes actifs** (par défaut) et **tout**.
+
+Bascule (décidé le 2026-12-22, contrats `tests/accueil-contexte.spec.js`, `test_goals_api.py::TestContexte`) :
+c'est le **sélecteur de contexte de la barre nav** (All = tout). L'accueil passe `?context=` à `/api/tasks` et
+à `/api/goals`, et se recharge à chaque changement de contexte (pas sur les filtres projet/tags, `clientOnly`).
+Le filtre de contexte est une expression Taskwarrior : `GET /api/goals?context=` le confie à un second export
+(`task "(<filtre>)" +goal status:pending export`) au lieu de le réinterpréter ; statut et prochaine tâche
+restent calculés sur tout le sous-arbre. Un objectif sans tag de contexte n'apparaît donc que sous All : les tags
+se saisissent dans la fiche (`goals.html`, champ « Tags », liste qui remplace les tags de la tâche, `+goal` gardé).
 
 Ajout rapide (décidé le 2026-12-22, contrat `tests/accueil-ajout.spec.js`) : un champ texte en tête de page ;
 Entrée crée la tâche avec la description seule (`POST /api/task/add`), sans popup, et l'accueil se recharge.

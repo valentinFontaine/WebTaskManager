@@ -1439,6 +1439,8 @@ class FicheObjectif(BaseModel):
     fin: Optional[str] = None
     projet: str
     creneaux: List[Creneau] = []
+    # None : tags de la tache gardes ; liste : remplacent les tags (+goal garde).
+    tags: Optional[List[str]] = None
 
 
 def _horodatage_tw():
@@ -1476,21 +1478,27 @@ def _importer_objectif(existante, corps):
 
 
 @app.get("/api/goals")
-async def lister_objectifs():
+async def lister_objectifs(context: str = ""):
     """Objectifs en attente, avec statut et prochaine tache. Une fiche illisible
     est isolee dans `illisibles`. Un seul export des taches en attente sert aux
-    objectifs (+goal) et aux candidates de la prochaine tache."""
-    result = run_task_command('task status:pending export')
-    if not result.success:
-        raise HTTPException(status_code=502, detail=f"Erreur Taskwarrior : {result.stderr}")
-    try:
-        taches = json.loads(result.stdout) if result.stdout.strip() else []
-    except json.JSONDecodeError:
-        raise HTTPException(status_code=502, detail="Export Taskwarrior illisible")
+    objectifs (+goal) et aux candidates de la prochaine tache.
+
+    `context` (accueil) : seuls les objectifs qui satisfont le filtre de lecture
+    du contexte sont gardes. Ce filtre est une expression Taskwarrior arbitraire,
+    confiee a un second export plutot que reinterpretee ici. Statut et prochaine
+    tache restent calcules sur tout le sous-arbre. Contexte inconnu : ignore."""
+    taches = _exporter_json('task status:pending export')
+    context_expr = get_context_filters().get(context.strip(), "") if context.strip() else ""
+    dans_contexte = None
+    if context_expr:
+        dans_contexte = {t.get("uuid") for t in _exporter_json(
+            f'task "({context_expr})" +goal status:pending export')}
 
     goals, illisibles = [], []
     for t in taches:
         if not objectifs.est_objectif(t):
+            continue
+        if dans_contexte is not None and t.get("uuid") not in dans_contexte:
             continue
         try:
             goals.append(objectifs.lire_fiche(t))
@@ -1502,6 +1510,17 @@ async def lister_objectifs():
     for g in goals:
         g["prochaine"] = objectifs.prochaine_tache(g, taches, maintenant)
     return {"goals": goals, "illisibles": illisibles}
+
+
+def _exporter_json(commande):
+    """Liste de taches d'un `task ... export` ; 502 si l'appel echoue ou si la sortie est illisible."""
+    result = run_task_command(commande)
+    if not result.success:
+        raise HTTPException(status_code=502, detail=f"Erreur Taskwarrior : {result.stderr}")
+    try:
+        return json.loads(result.stdout) if result.stdout.strip() else []
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=502, detail="Export Taskwarrior illisible")
 
 
 def _ajouter_statuts(goals):

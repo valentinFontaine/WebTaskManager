@@ -211,10 +211,17 @@
         return li;
     }
 
+    // Contexte de la barre nav (All = chaine vide) : le filtre est fait par le serveur,
+    // comme sur les autres pages (le filtre d'un contexte est une expression Taskwarrior).
+    function avecContexte(url) {
+        const ctx = window.twNav ? window.twNav.getState().context : '';
+        return ctx ? `${url}?context=${encodeURIComponent(ctx)}` : url;
+    }
+
     async function chargerJour() {
         const erreur = $('accueil-aujourdhui-erreur');
         try {
-            const r = await fetch('/api/tasks');
+            const r = await fetch(avecContexte('/api/tasks'));
             if (!r.ok) throw new Error(`Tâches du jour indisponibles (erreur ${r.status})`);
             const tasks = (await r.json()).tasks || [];
             const maintenant = new Date();
@@ -296,7 +303,7 @@
     async function chargerObjectifs() {
         const erreur = $('accueil-erreur');
         try {
-            const r = await fetch('/api/goals');
+            const r = await fetch(avecContexte('/api/goals'));
             if (!r.ok) {
                 let detail = '';
                 try { detail = (await r.json()).detail || ''; } catch { /* corps non JSON */ }
@@ -363,6 +370,8 @@
 
     $('accueil-ajout-form').addEventListener('submit', ajouter);
     document.addEventListener('tw-task-added', () => charger());
+    // Les filtres projet/tags de la barre (clientOnly) ne concernent pas l'accueil.
+    document.addEventListener('tw-filter-change', (e) => { if (!e.detail || !e.detail.clientOnly) charger(); });
 
     initEditeur();
     charger();

@@ -230,3 +230,53 @@ def test_tache_pour_import_remplace_toutes_les_annotations_goal():
 def test_tache_pour_import_refuse_une_fiche_invalide():
     with pytest.raises(ErreurFiche):
         objectifs.tache_pour_import(None, fiche(tolerance=0), MAINTENANT, uuid=U)
+
+
+# --- tags de la fiche (contexte de l'accueil, 2026-12-22) ---------------------
+#
+# Un objectif appartient a un contexte par ses tags, comme toute tache : le
+# filtre de contexte habituel s'applique. La fiche porte `tags` = les tags de la
+# tache hors `goal`. A l'ecriture, une liste fournie remplace les tags (goal
+# toujours garde, sans doublon) ; une fiche sans `tags` garde ceux de la tache.
+
+def test_lire_fiche_rend_les_tags_hors_goal():
+    t = tache_objectif(tags=["perso", "goal", "sport"])
+    assert objectifs.lire_fiche(t)["tags"] == ["perso", "sport"]
+
+
+def test_lire_fiche_sans_tags_liste_vide():
+    t = tache_objectif()
+    t.pop("tags", None)
+    assert objectifs.lire_fiche(t)["tags"] == []
+
+
+def test_tache_pour_import_nouvel_objectif_avec_tags():
+    t = objectifs.tache_pour_import(None, fiche(tags=["perso", "goal"]), MAINTENANT, uuid=U)
+    assert t["tags"] == ["goal", "perso"]
+
+
+def test_tache_pour_import_tags_fournis_remplacent():
+    existante = tache_objectif()                      # tags ["goal", "perso"]
+    t = objectifs.tache_pour_import(existante, fiche(tags=["pro"]), MAINTENANT)
+    assert t["tags"] == ["goal", "pro"]
+
+
+def test_tache_pour_import_liste_vide_ne_garde_que_goal():
+    t = objectifs.tache_pour_import(tache_objectif(), fiche(tags=[]), MAINTENANT)
+    assert t["tags"] == ["goal"]
+
+
+def test_tache_pour_import_tags_absents_gardent_l_existant():
+    t = objectifs.tache_pour_import(tache_objectif(), fiche(tags=None), MAINTENANT)
+    assert t["tags"] == ["goal", "perso"]
+
+
+@pytest.mark.parametrize("tag", ["", "a b", "+perso", "-pro", "1x", "pro,perso"])
+def test_tag_invalide_refuse(tag):
+    erreurs = objectifs.valider_fiche(fiche(tags=["perso", tag]))
+    assert any("tag" in e.lower() for e in erreurs), erreurs
+
+
+@pytest.mark.parametrize("tags", [["perso"], ["pro", "sport_2"], ["été"], []])
+def test_tags_valides(tags):
+    assert objectifs.valider_fiche(fiche(tags=tags)) == []
