@@ -189,7 +189,7 @@ class TaskCardManager {
 
         // Ajouter les données de la tâche à l'élément
         card.dataset.taskId = task.uuid;
-        card.dataset.taskData = JSON.stringify(task).replace(/'/g, "&apos;");
+        card.dataset.taskData = JSON.stringify(task);
 
         // Ajouter un gestionnaire d'événements pour la sélection
         card.addEventListener('click', function(e) {
@@ -273,7 +273,7 @@ class TaskCardManager {
         // Description
         const descriptionSlot = card.querySelector('[name="description"]');
         if (descriptionSlot) {
-            descriptionSlot.textContent = this.escapeHtml(task.description);
+            descriptionSlot.textContent = task.description;
         }
 
         // Durée
@@ -297,7 +297,9 @@ class TaskCardManager {
             let dueDate = '';
             if (task.due) {
                 try {
-                    const date = new Date(task.due);
+                    // Format compact Taskwarrior (20261221T230000Z), que Date ne lit pas.
+                    const date = new Date(String(task.due).replace(
+                        /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/, '$1-$2-$3T$4:$5:$6Z'));
                     if (!isNaN(date.getTime())) {
                         dueDate = date.toLocaleDateString('fr-FR');
                     }

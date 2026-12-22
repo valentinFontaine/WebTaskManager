@@ -1506,7 +1506,7 @@ async def lister_objectifs(context: str = ""):
         except objectifs.ErreurFiche as e:
             illisibles.append({"uuid": t.get("uuid"), "phrase": t.get("description"),
                                "erreur": str(e)})
-    _ajouter_statuts(goals)
+    _ajouter_statuts(goals, taches)
     maintenant = _horodatage_tw()
     for g in goals:
         g["prochaine"] = objectifs.prochaine_tache(g, taches, maintenant)
@@ -1524,13 +1524,14 @@ def _exporter_json(commande):
         raise HTTPException(status_code=502, detail="Export Taskwarrior illisible")
 
 
-def _ajouter_statuts(goals):
-    """Pose `statut` sur chaque fiche (objectifs.statut_objectif). Une seule
+def _ajouter_statuts(goals, en_attente):
+    """Pose `statut` sur chaque fiche (objectifs.statut_objectif), et `taches`
+    sur les livrables (objectifs.taches_livrable, None sinon). Une seule
     commande pour toutes : les terminees depuis le plus ancien debut. `end.after`
     est strict (mesure, fork 3.5.0.6), d'ou la seconde retiree. Fiche invalide
     (posee a la main sans debut, par ex.) : statut nul, la liste survit."""
     calculables = [g for g in goals if not objectifs.valider_fiche(g)]
-    debuts = [g["debut"] for g in calculables if g["nature"] != "deliverable"]
+    debuts = [g["debut"] for g in calculables]
     terminees = []
     if debuts:
         depuis = (datetime.strptime(min(debuts), '%Y%m%dT%H%M%SZ')
@@ -1546,6 +1547,8 @@ def _ajouter_statuts(goals):
     for g in goals:
         g["statut"] = (objectifs.statut_objectif(g, terminees, maintenant)
                        if g in calculables else None)
+        g["taches"] = (objectifs.taches_livrable(g, terminees, en_attente)
+                       if g["nature"] == "deliverable" and g in calculables else None)
 
 
 @app.post("/api/goals")

@@ -339,11 +339,28 @@ class TestStatut:
                                      "20270110T080000Z", project="Perso.Grecque")])
         assert r.json()["goals"][0]["statut"]["realise"] == 0
 
-    def test_livrables_seuls_aucune_commande_de_plus(self):
-        r, commandes = self.lister([livrable()])
+    def test_livrable_taches_terminees_et_restantes(self):
+        # Constat pour la barre de l'accueil (2026-12-22), pas un statut. Terminees du
+        # sous-arbre dans [debut, fin] ; restantes = en attente du sous-arbre, +goal exclue.
+        l = livrable()
+        reste = {"uuid": "abababab-abab-4bab-8bab-abababababab", "id": 7, "status": "pending",
+                 "description": "Commander", "project": "SRMix.US.achats", "urgency": 1.0,
+                 "entry": "20261201T080000Z"}
+        ailleurs = dict(reste, uuid="cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd", project="SRMix.USA")
+        faites = [terminee("e%07d-eeee-4eee-8eee-eeeeeeeeeeee" % i, "20270110T080000Z",
+                           project="SRMix.US.prod") for i in range(2)]
+        faites.append(terminee("ffffffff-ffff-4fff-8fff-ffffffffffff", "20270110T080000Z",
+                               project="Perso"))
+        r, commandes = self.lister([l, reste, ailleurs], faites)
         assert r.status_code == 200, r.text
-        assert commandes == ["task status:pending export"]
-        assert r.json()["goals"][0]["statut"]["statut"] == "non_calcule"
+        assert len(commandes) == 2, "un seul export des terminees, partage par les objectifs"
+        g = r.json()["goals"][0]
+        assert g["statut"]["statut"] == "non_calcule"
+        assert g["taches"] == {"terminees": 2, "restantes": 1}
+
+    def test_taches_nulles_hors_livrable(self):
+        r, _ = self.lister([frequence()])
+        assert r.json()["goals"][0]["taches"] is None
 
     def test_fiche_sans_debut_statut_nul(self):
         # Une fiche posee a la main (CLI) peut manquer de scheduled : la liste survit.

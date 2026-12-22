@@ -1,4 +1,4 @@
-// Page d'accueil : bloc « Aujourd'hui » (GET /api/tasks) puis une ligne par objectif (GET /api/goals).
+// Page d'accueil : une carte par objectif (GET /api/goals) puis le bloc « Aujourd'hui » (GET /api/tasks).
 (function () {
     'use strict';
 
@@ -20,6 +20,10 @@
 
     function avancement(g) {
         const s = g.statut;
+        if (s && g.nature === 'deliverable') {
+            const total = g.taches ? g.taches.terminees + g.taches.restantes : 0;
+            return total ? `${g.taches.terminees} / ${total} ${total > 1 ? 'tâches terminées' : 'tâche terminée'}` : '';
+        }
         if (!s || s.realise == null || s.cible == null) return '';
         let fmt;
         if (g.nature === 'frequency') fmt = nombre;
@@ -35,30 +39,6 @@
         el.className = classe;
         el.textContent = texte;
         return el;
-    }
-
-    // Prochaine tache : son nom ouvre la popup d'edition, la coche la termine.
-    function suite(p) {
-        const bloc = span('objectif-suite', '');
-        if (!p) {
-            bloc.appendChild(span('objectif-prochaine', 'Aucune tâche'));
-            return bloc;
-        }
-        const nom = document.createElement('button');
-        nom.type = 'button';
-        nom.className = 'objectif-prochaine';
-        nom.title = 'Modifier la tâche';
-        nom.textContent = p.description;
-        nom.addEventListener('click', () => ouvrirEdition(p.uuid));
-        const coche = document.createElement('button');
-        coche.type = 'button';
-        coche.className = 'objectif-terminer';
-        coche.title = 'Terminer la tâche';
-        coche.setAttribute('aria-label', 'Terminer : ' + p.description);
-        coche.textContent = '✔';
-        coche.addEventListener('click', () => terminer(p));
-        bloc.append(coche, nom);
-        return bloc;
     }
 
     function message(texte, erreur = false) {
@@ -82,10 +62,8 @@
         });
     }
 
-    // La tache complete vient de /api/tasks (la prochaine de /api/goals n'en porte
-    // qu'un extrait), comme dans graphe.js.
-    // createModal() charge son gabarit par fetch : showForTask() appele avant la fin
-    // relance createModal et laisse deux popups (meme garde que nav.js).
+    // createModal() charge son gabarit par fetch : showForTask() appelé avant la fin
+    // relance createModal et laisse deux popups (même garde que nav.js).
     function editeurPret() {
         return new Promise((resolve) => {
             (function verifier() {
@@ -95,54 +73,110 @@
         });
     }
 
-    async function ouvrirEdition(uuid) {
-        initEditeur();
-        if (!editeur) return;
-        message('');
-        await editeurPret();
-        try {
-            const r = await fetch('/api/tasks');
-            if (!r.ok) return message(`Récupération de la tâche impossible (${r.status}).`, true);
-            const tache = ((await r.json()).tasks || []).find(t => t.uuid === uuid);
-            if (!tache) return message("Tâche introuvable : impossible de l'éditer.", true);
-            editeur.showForTask(tache);
-        } catch (e) {
-            message('Erreur réseau lors de la récupération de la tâche.', true);
-        }
+    // Les cartes (task-card.js) passent par les globales `taskCardManager` et
+    // `taskEditor` ; la seconde attend l'unique TaskEditor de la page.
+    function initCartes() {
+        window.taskEditor = {
+            showForTask: async (tache) => {
+                initEditeur();
+                if (!editeur) return;
+                message('');
+                await editeurPret();
+                editeur.showForTask(tache);
+            },
+        };
+        // Toute action réussie relit tout ; seul `success` fait foi.
+        window.taskCardManager = new TaskCardManager(new TaskActionHandler({
+            onTaskUpdate: () => charger(),
+            onTaskDelete: () => charger(),
+            showNotification: (texte, type) => {
+                if (type === 'error') message('Action refusée : ' + texte, true);
+                else message('Action effectuée.');
+            },
+        }));
     }
 
-    // Sans confirmation, comme les cartes et le graphe. Seul `success` fait foi.
-    async function terminer(p) {
-        try {
-            const r = await fetch('/api/task/' + encodeURIComponent(p.uuid) + '/done', { method: 'POST' });
-            const d = await r.json().catch(() => null);
-            if (!r.ok || !d || !d.success) {
-                const raison = (d && (d.detail || d.message)) || 'erreur ' + r.status + '.';
-                return message('Clôture refusée : ' + raison, true);
-            }
-            await charger();
-            message('Tâche terminée : ' + p.description);
-        } catch (e) {
-            message('Erreur réseau lors de la clôture.', true);
+    function carte(tache) { return window.taskCardManager.createTaskCard(tache, 'full'); }
+
+    function bloc(balise, classe, texte = '') {
+        const el = document.createElement(balise);
+        el.className = classe;
+        el.textContent = texte;
+        return el;
+    }
+
+    // Part faite et attendu à date, en % ; null s'il n'y a rien à montrer.
+    function progression(g) {
+        const s = g.statut;
+        if (!s) return null;
+        const borne = (v) => Math.max(0, Math.min(100, v));
+        if (g.nature === 'deliverable') {
+            const total = g.taches ? g.taches.terminees + g.taches.restantes : 0;
+            return total ? { fait: Math.round(borne(100 * g.taches.terminees / total)), attendu: null } : null;
         }
+        if (s.realise == null || !s.cible) return null;
+        const attendu = SANS_ATTENDU.includes(s.statut) || s.attendu == null
+            ? null : borne(100 * s.attendu / s.cible);
+        return { fait: Math.round(borne(100 * s.realise / s.cible)), attendu };
+    }
+
+    function barre(p, code) {
+        const b = bloc('div', 'objectif-barre');
+        b.setAttribute('role', 'progressbar');
+        b.setAttribute('aria-label', 'Part faite');
+        b.setAttribute('aria-valuemin', '0');
+        b.setAttribute('aria-valuemax', '100');
+        b.setAttribute('aria-valuenow', String(p.fait));
+        b.dataset.statut = code;
+        const fait = bloc('div', 'objectif-barre-fait');
+        fait.style.width = p.fait + '%';
+        b.appendChild(fait);
+        if (p.attendu != null) {
+            const repere = bloc('div', 'objectif-barre-attendu');
+            repere.style.left = p.attendu + '%';
+            repere.title = 'Attendu à ce jour';
+            b.appendChild(repere);
+        }
+        return b;
+    }
+
+    // En jours calendaires locaux (l'UTC des jours locaux ignore l'heure d'été).
+    function delai(g) {
+        const debut = dateTW(g.debut), fin = dateTW(g.fin);
+        if (!debut || !fin) return '';
+        const jour = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+        const auj = jour(new Date());
+        const jours = (n) => `${n} ${n > 1 ? 'jours' : 'jour'}`;
+        if (auj < jour(debut)) return 'commence dans ' + jours(jour(debut) - auj);
+        const reste = jour(fin) - auj;
+        if (reste < 0) return 'terminé';
+        return reste === 0 ? 'dernier jour' : 'reste ' + jours(reste);
     }
 
     function ligne(g) {
         const li = document.createElement('li');
         li.dataset.uuid = g.uuid;
-        li.appendChild(span('objectif-phrase', g.phrase));
-        li.appendChild(span('objectif-projet', g.projet || ''));
-
         const code = g.statut ? g.statut.statut : 'aucun';
         const st = span('objectif-statut', g.statut ? (LIBELLES[code] || code) : 'Fiche invalide');
         st.dataset.statut = code;
-        li.appendChild(st);
 
-        li.appendChild(span('objectif-avancement', avancement(g)));
-        li.appendChild(suite(g.prochaine));
+        const tete = bloc('div', 'objectif-tete');
+        tete.append(bloc('strong', 'objectif-phrase', g.phrase), st);
+        const meta = bloc('div', 'objectif-meta');
+        meta.append(span('objectif-projet', g.projet || ''), span('objectif-delai', delai(g)));
+        li.append(tete, meta);
+
+        const p = progression(g);
+        if (p) li.appendChild(barre(p, code));
+        li.appendChild(bloc('div', 'objectif-avancement', avancement(g)));
 
         const n = g.statut ? g.statut.sans_duree : 0;
-        if (n > 0) li.appendChild(span('objectif-sans-duree', `${n} ${n > 1 ? 'tâches' : 'tâche'} sans durée`));
+        if (n > 0) li.appendChild(bloc('div', 'objectif-sans-duree', `${n} ${n > 1 ? 'tâches' : 'tâche'} sans durée`));
+
+        const prochaine = bloc('div', 'objectif-prochaine');
+        if (g.prochaine) prochaine.appendChild(carte(g.prochaine));
+        else prochaine.textContent = 'Aucune tâche';
+        li.append(bloc('div', 'objectif-libelle', 'Prochaine tâche'), prochaine);
         return li;
     }
 
@@ -175,38 +209,17 @@
 
     const deuxCh = (n) => String(n).padStart(2, '0');
 
-    function ligneTache(t, glissee, debut, fin) {
+    function ligneTache(t, debut, fin) {
         const li = document.createElement('li');
         li.dataset.uuid = t.uuid;
         const sch = dateTW(t.scheduled), due = dateTW(t.due);
-        if (glissee) {
-            li.appendChild(span('tache-date', `${deuxCh(sch.getDate())}/${deuxCh(sch.getMonth() + 1)}`));
-        } else {
-            const avecHeure = sch && sch.getTime() >= debut.getTime() && sch.getTime() <= fin.getTime()
-                && (sch.getHours() !== 0 || sch.getMinutes() !== 0);
-            li.appendChild(span('tache-heure', avecHeure ? `${deuxCh(sch.getHours())}:${deuxCh(sch.getMinutes())}` : ''));
-        }
-        const coche = document.createElement('button');
-        coche.type = 'button';
-        coche.className = 'tache-terminer';
-        coche.title = 'Terminer la tâche';
-        coche.setAttribute('aria-label', 'Terminer : ' + t.description);
-        coche.textContent = '✔';
-        coche.addEventListener('click', () => terminer(t));
-        const nom = document.createElement('button');
-        nom.type = 'button';
-        nom.className = 'tache-nom';
-        nom.title = 'Modifier la tâche';
-        nom.textContent = t.description;
-        nom.addEventListener('click', () => ouvrirEdition(t.uuid));
-        li.append(coche, nom);
-        if (!glissee) {
-            const min = dureeMinutes(t.estTime);
-            li.appendChild(span('tache-duree', min ? formaterMinutes(min) : ''));
-            if (due && due.getTime() <= fin.getTime()) {
-                li.appendChild(span('tache-echeance',
-                    due.getTime() < debut.getTime() ? 'échéance dépassée' : "échéance aujourd'hui"));
-            }
+        const avecHeure = sch && sch.getTime() >= debut.getTime() && sch.getTime() <= fin.getTime()
+            && (sch.getHours() !== 0 || sch.getMinutes() !== 0);
+        li.appendChild(span('tache-heure', avecHeure ? `${deuxCh(sch.getHours())}:${deuxCh(sch.getMinutes())}` : ''));
+        li.appendChild(carte(t));
+        if (due && due.getTime() <= fin.getTime()) {
+            li.appendChild(span('tache-echeance',
+                due.getTime() < debut.getTime() ? 'échéance dépassée' : "échéance aujourd'hui"));
         }
         return li;
     }
@@ -252,18 +265,18 @@
             const maintenant = new Date();
             const debut = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate());
             const fin = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate(), 23, 59, 59);
-            const jour = [], glissees = [];
+            const jour = [];
+            let glissees = 0;
             for (const t of tasks) {
                 if ((t.tags || []).includes('goal')) continue;
                 const wait = dateTW(t.wait);
                 if (wait && wait.getTime() > maintenant.getTime()) continue;
                 const sch = dateTW(t.scheduled), due = dateTW(t.due);
-                if (sch && sch.getTime() < debut.getTime()) glissees.push(t);
+                if (sch && sch.getTime() < debut.getTime()) glissees++;
                 else if (sch && sch.getTime() <= fin.getTime()) jour.push(t);
                 else if (due && due.getTime() <= fin.getTime()) jour.push(t);
             }
             const ts = (t, c) => dateTW(t[c]).getTime();
-            glissees.sort((a, b) => ts(a, 'scheduled') - ts(b, 'scheduled'));
             jour.sort((a, b) => {
                 if (a.scheduled && b.scheduled) return ts(a, 'scheduled') - ts(b, 'scheduled');
                 if (a.scheduled) return -1;
@@ -271,14 +284,13 @@
                 return ts(a, 'due') - ts(b, 'due');
             });
 
+            await window.taskCardManager.templatesReady;
             const lj = $('accueil-aujourdhui-liste');
             lj.textContent = '';
-            jour.forEach(t => lj.appendChild(ligneTache(t, false, debut, fin)));
-            const lg = $('accueil-glissees-liste');
-            lg.textContent = '';
-            glissees.forEach(t => lg.appendChild(ligneTache(t, true, debut, fin)));
-            $('accueil-glissees-nb').textContent = glissees.length;
-            $('accueil-glissees').hidden = glissees.length === 0;
+            jour.forEach(t => lj.appendChild(ligneTache(t, debut, fin)));
+            const replanifier = $('accueil-a-replanifier');
+            replanifier.textContent = `${glissees} ${glissees > 1 ? 'tâches' : 'tâche'} à replanifier`;
+            replanifier.hidden = glissees === 0;
 
             $('accueil-aujourdhui-vide').hidden = jour.length > 0;
             const total = $('accueil-aujourdhui-total');
@@ -299,6 +311,7 @@
             erreur.hidden = false;
             $('accueil-a-trier').hidden = true;
             $('accueil-non-planifiees').hidden = true;
+            $('accueil-a-replanifier').hidden = true;
             if (revueAussi) afficherRevue([]);
         }
     }
@@ -341,6 +354,7 @@
             const goals = d.goals || [];
             const illisibles = d.illisibles || [];
 
+            await window.taskCardManager.templatesReady;
             const liste = $('accueil-objectifs');
             liste.textContent = '';
             goals.forEach(g => liste.appendChild(ligne(g)));
@@ -402,5 +416,6 @@
     document.addEventListener('tw-filter-change', (e) => { if (!e.detail || !e.detail.clientOnly) charger(); });
 
     initEditeur();
+    initCartes();
     charger();
 })();

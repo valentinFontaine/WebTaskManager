@@ -16,19 +16,23 @@
  *       .objectif-projet     : le projet racine (celui ou ajouter les taches de l'objectif)
  *       .objectif-statut     : attribut data-statut = code du statut ("aucun" si statut null),
  *                              texte = libelle ci-dessous
- *       .objectif-avancement : realise / cible (attendu a date), vide pour un livrable ou statut null
- *       .objectif-prochaine  : description de la prochaine tache, sinon "Aucune tâche"
+ *       .objectif-avancement : realise / cible (attendu a date), voir plus bas
+ *       .objectif-prochaine  : la prochaine tache, en TaskCard (.task-card, task-card.js) construite
+ *                              depuis `prochaine` (tache complete) ; sinon le texte "Aucune tâche"
  *       .objectif-sans-duree : present seulement si statut.sans_duree > 0 :
  *                              "1 tâche sans durée" / "N tâches sans durée"
- *   - prochaine tache, si elle existe :
- *       .objectif-prochaine est un <button> : clic -> GET /api/tasks, la tache de meme uuid
- *       est ouverte dans la popup d'edition (task-editor.js, #task-editor-description...) ;
- *       enregistrer (#task-editor-save) -> PUT /api/task/<uuid>/modify, puis /api/goals relu.
- *       Tache absente de /api/tasks : message d'erreur dans #accueil-message.
- *       button.objectif-terminer (coche) : POST /api/task/<uuid>/done sans confirmation ;
- *       succes ({success: true}) -> /api/goals relu, #accueil-message "Tâche terminée : <desc>" ;
- *       refus (success false ou HTTP d'erreur) -> #accueil-message avec la raison, classe .erreur.
- *       Sans prochaine tache : ni bouton d'edition, ni .objectif-terminer.
+ *   - etat visuel (refonte du 2026-12-22) :
+ *       .objectif-barre      : role=progressbar, aria-valuenow = part faite en % (entier, borne a 100) ;
+ *                              absente si statut null, ou livrable sans aucune tache
+ *       .objectif-barre-fait : style width = cette part
+ *       .objectif-barre-attendu : repere de l'attendu a date, style left = attendu / cible en % ;
+ *                              present seulement quand l'avancement montre "(attendu ...)"
+ *       .objectif-delai      : "commence dans N jours", "reste N jours", "dernier jour" ou "terminé",
+ *                              en jours calendaires locaux ("1 jour" au singulier) ; vide sans dates
+ *       Livrable : `taches` = {terminees, restantes} (GET /api/goals) remplit barre et avancement,
+ *       un constat, pas un statut (qui reste "Non calculé").
+ *   - #accueil-objectifs est AVANT #accueil-aujourdhui dans la page
+ *   - actions des cartes (Edit, Done...) : relisent /api/goals ; refus -> #accueil-message, classe .erreur
  *   - vide              : #accueil-vide visible si aucun objectif, contient un lien vers goals.html
  *   - illisibles        : #accueil-illisibles, un <li> par fiche (phrase + erreur) ; masque si aucune
  *   - erreur            : #accueil-erreur visible avec le message si /api/goals echoue
@@ -41,10 +45,13 @@
  * ## Avancement (nombres a la francaise, au plus une decimale, zeros inutiles retires)
  *   frequency : "3 / 8 (attendu 3,5)"
  *   time      : minutes en heures : "4,5 h / 22,5 h (attendu 6 h)"
- *   deliverable, ou statut null : vide.
+ *   deliverable : "5 / 12 tâches terminées" (terminees / total), vide si aucune tache.
+ *   statut null : vide.
  *   Statut non_commence, atteint, non_atteint : "realise / cible" sans la parenthese.
  */
 const { test, expect } = require('@playwright/test');
+
+const MAINTENANT = new Date('2027-01-31T09:00:00Z'); // 31/01, fin le 31/03 : 59 jours
 
 test.use({ timezoneId: 'Europe/Paris', locale: 'en-US' });
 test.describe.configure({ mode: 'parallel' });
@@ -72,12 +79,14 @@ const SRMIX = {
   ...base, uuid: G3, phrase: 'Livrer SRMix US', projet: 'SRMix.US',
   nature: 'deliverable', cible: null, tolerance: null,
   statut: { statut: 'non_calcule', realise: null, attendu: null, cible: null, sans_duree: 0 },
+  taches: { terminees: 5, restantes: 7 },
   prochaine: { uuid: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', id: 3, description: 'Commander les moteurs',
                project: 'SRMix.US.achats', scheduled: null, due: null, urgency: 9 },
 };
 
 async function simuler(page, { goals = [ORIENTATION, GREC, SRMIX], illisibles = [], echec = false } = {}) {
   const etat = { lectures: 0 };
+  await page.clock.setFixedTime(MAINTENANT);
   await page.route('**/api/goals', async (route) => {
     etat.lectures++;
     if (echec) return route.fulfill({ status: 502, json: { detail: 'Erreur Taskwarrior : boum' } });
@@ -152,7 +161,7 @@ test.describe('Accueil : une ligne par objectif', () => {
     await expect(l.locator('.objectif-statut')).toHaveAttribute('data-statut', 'a_risque');
     await expect(l.locator('.objectif-statut')).toHaveText('À risque');
     await expect(l.locator('.objectif-avancement')).toHaveText('3 / 8 (attendu 3,5)');
-    await expect(l.locator('.objectif-prochaine')).toHaveText('Course au parc de Sceaux');
+    await expect(l.locator('.objectif-prochaine .task-description')).toHaveText('Course au parc de Sceaux');
     await expect(l.locator('.objectif-sans-duree')).toHaveCount(0);
   });
 
@@ -167,14 +176,64 @@ test.describe('Accueil : une ligne par objectif', () => {
     await expect(l.locator('.objectif-sans-duree')).toHaveText('2 tâches sans durée');
   });
 
-  test('livrable : non calcule, sans avancement', async ({ page }) => {
+  test('livrable : statut non calcule, mais taches terminees sur le total', async ({ page }) => {
     await simuler(page);
     await ouvrir(page);
     const l = ligne(page, G3);
     await expect(l.locator('.objectif-statut')).toHaveAttribute('data-statut', 'non_calcule');
     await expect(l.locator('.objectif-statut')).toHaveText('Non calculé');
-    await expect(l.locator('.objectif-avancement')).toHaveText('');
-    await expect(l.locator('.objectif-prochaine')).toHaveText('Commander les moteurs');
+    await expect(l.locator('.objectif-avancement')).toHaveText('5 / 12 tâches terminées');
+    await expect(l.locator('.objectif-barre')).toHaveAttribute('aria-valuenow', '42');
+    await expect(l.locator('.objectif-barre-attendu')).toHaveCount(0);
+    await expect(l.locator('.objectif-prochaine')).toContainText('Commander les moteurs');
+  });
+
+  test('livrable sans aucune tache : ni barre ni avancement', async ({ page }) => {
+    await simuler(page, { goals: [{ ...SRMIX, taches: { terminees: 0, restantes: 0 }, prochaine: null }] });
+    await ouvrir(page);
+    await expect(ligne(page, G3).locator('.objectif-avancement')).toHaveText('');
+    await expect(ligne(page, G3).locator('.objectif-barre')).toHaveCount(0);
+  });
+
+  test('barre : part faite, repere de l’attendu, delai restant', async ({ page }) => {
+    await simuler(page);
+    await ouvrir(page);
+    const l = ligne(page, G1);
+    const barre = l.locator('.objectif-barre');
+    await expect(barre).toBeVisible();
+    await expect(barre).toHaveAttribute('role', 'progressbar');
+    await expect(barre).toHaveAttribute('aria-valuenow', '38');
+    // Ce que voit l'utilisateur : 3/8 rempli, le repere un peu plus loin (3,47/8).
+    const larg = (await barre.boundingBox()).width;
+    const fait = await l.locator('.objectif-barre-fait').boundingBox();
+    const attendu = await l.locator('.objectif-barre-attendu').boundingBox();
+    expect(Math.abs(fait.width / larg - 0.375)).toBeLessThan(0.02);
+    expect(attendu.x).toBeGreaterThan(fait.x + fait.width);
+    await expect(l.locator('.objectif-delai')).toHaveText('reste 59 jours');
+  });
+
+  test('barre bornee a 100, delai avant le debut et apres la fin', async ({ page }) => {
+    await simuler(page, { goals: [
+      { ...ORIENTATION, debut: '20261231T230000Z', fin: '20270129T225959Z',
+        statut: { statut: 'atteint', realise: 9, attendu: 8, cible: 8, sans_duree: 0 } },
+      { ...GREC, debut: '20270131T230000Z',
+        statut: { statut: 'non_commence', realise: 0, attendu: 0, cible: 1350, sans_duree: 0 } },
+    ] });
+    await ouvrir(page);
+    await expect(ligne(page, G1).locator('.objectif-barre')).toHaveAttribute('aria-valuenow', '100');
+    await expect(ligne(page, G1).locator('.objectif-barre-attendu')).toHaveCount(0);
+    await expect(ligne(page, G1).locator('.objectif-delai')).toHaveText('terminé');
+    await expect(ligne(page, G2).locator('.objectif-barre')).toHaveAttribute('aria-valuenow', '0');
+    await expect(ligne(page, G2).locator('.objectif-delai')).toHaveText('commence dans 1 jour');
+  });
+
+  test('les objectifs passent avant les taches du jour', async ({ page }) => {
+    await simuler(page);
+    await ouvrir(page);
+    await expect(page.locator('#accueil-objectifs li')).toHaveCount(3);
+    const avant = await page.evaluate(() => !!(document.getElementById('accueil-objectifs')
+      .compareDocumentPosition(document.getElementById('accueil-aujourdhui')) & 4));
+    expect(avant).toBe(true);
   });
 
   test('statut null : fiche invalide, la ligne reste affichee', async ({ page }) => {
@@ -184,7 +243,7 @@ test.describe('Accueil : une ligne par objectif', () => {
     await expect(l.locator('.objectif-statut')).toHaveAttribute('data-statut', 'aucun');
     await expect(l.locator('.objectif-statut')).toHaveText('Fiche invalide');
     await expect(l.locator('.objectif-avancement')).toHaveText('');
-    await expect(l.locator('.objectif-prochaine')).toHaveText('Course au parc de Sceaux');
+    await expect(l.locator('.objectif-prochaine .task-description')).toHaveText('Course au parc de Sceaux');
   });
 
   test('periode terminee ou pas commencee : avancement sans attendu', async ({ page }) => {
@@ -253,101 +312,83 @@ test.describe('Accueil : une ligne par objectif', () => {
   });
 });
 
-const TACHE_COMPLETE = {
-  uuid: ORIENTATION.prochaine.uuid, id: 12, status: 'pending',
-  description: 'Course au parc de Sceaux (depuis /api/tasks)', project: 'Perso.Orientation',
-  tags: [], urgency: 4.2, entry: '20261201T100000Z',
-};
+const COMPLETE = { ...ORIENTATION, prochaine: { ...ORIENTATION.prochaine, status: 'pending',
+  tags: ['perso', 'sport'], estTime: 'PT1H', entry: '20261201T100000Z' } };
 
 /** /api/goals renvoie successivement les jeux donnes (le dernier se repete). */
 async function simulerSuite(page, suites) {
-  const etat = { lectures: 0, dones: [], modifs: [], taches: 0 };
+  const etat = { lectures: 0, dones: [], modifs: [] };
   await page.route('**/api/goals', (route) => {
     const goals = suites[Math.min(etat.lectures, suites.length - 1)];
     etat.lectures++;
     return route.fulfill({ json: { goals, illisibles: [] } });
   });
-  await page.route('**/api/tasks*', (route) => {
-    etat.taches++;
-    return route.fulfill({ json: { success: true, tasks: [TACHE_COMPLETE] } });
-  });
+  await page.route('**/api/tasks*', (route) => route.fulfill({ json: { success: true, tasks: [] } }));
   await page.route('**/api/projects', (route) => route.fulfill({ json: { success: true, projects: [] } }));
   await page.route('**/api/contexts', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/tags', (route) => route.fulfill({ json: { success: true, tags: [] } }));
   return etat;
 }
 
-test.describe('Accueil : agir sur la prochaine tache', () => {
-  test("clic sur la prochaine tache : popup d'edition remplie depuis /api/tasks", async ({ page }) => {
+async function agir(l, action) {
+  await l.locator('.dropdown-expand').click();
+  await l.locator('.task-' + action).click();
+}
+
+test.describe('Accueil : agir sur la prochaine tache (TaskCard)', () => {
+  test('Edit puis enregistrer : tags conserves, objectifs relus', async ({ page }) => {
     const erreurs = [];
     page.on('pageerror', (e) => erreurs.push(e));
-    const etat = await simulerSuite(page, [[ORIENTATION]]);
-    await ouvrir(page);
-    await ligne(page, G1).locator('button.objectif-prochaine').click();
-    await expect(page.locator('#task-editor-description')).toBeVisible();
-    await expect(page.locator('#task-editor-description')).toHaveValue(TACHE_COMPLETE.description);
-    expect(etat.taches).toBeGreaterThan(0);
-    expect(erreurs).toEqual([]);
-  });
-
-  test('enregistrer dans la popup modifie la tache puis relit les objectifs', async ({ page }) => {
-    const etat = await simulerSuite(page, [[ORIENTATION]]);
+    const etat = await simulerSuite(page, [[COMPLETE]]);
     await page.route('**/api/task/*/modify', (route) => {
-      etat.modifs.push(route.request().url().split('/').slice(-2)[0]);
-      return route.fulfill({ json: { success: true, task: TACHE_COMPLETE } });
+      etat.modifs.push({ uuid: route.request().url().split('/').slice(-2)[0], corps: route.request().postDataJSON() });
+      return route.fulfill({ json: { success: true, task: COMPLETE.prochaine } });
     });
     await ouvrir(page);
     await expect(ligne(page, G1)).toBeVisible();
     const avant = etat.lectures;
-    await ligne(page, G1).locator('button.objectif-prochaine').click();
+    await agir(ligne(page, G1), 'edit');
+    await expect(page.locator('#task-editor-description')).toHaveValue('Course au parc de Sceaux');
     await page.fill('#task-editor-description', 'Course au parc de Sceaux, 5 km');
     await page.click('#task-editor-save');
-    await expect.poll(() => etat.modifs).toEqual([TACHE_COMPLETE.uuid]);
+    await expect.poll(() => etat.modifs.length).toBe(1);
+    expect(etat.modifs[0].uuid).toBe(COMPLETE.prochaine.uuid);
+    // La carte recoit la tache entiere : une carte partielle effacerait les tags.
+    expect(etat.modifs[0].corps.tags).toEqual(['perso', 'sport']);
     await expect.poll(() => etat.lectures).toBeGreaterThan(avant);
+    expect(erreurs).toEqual([]);
   });
 
-  test('tache absente de /api/tasks : erreur visible, pas de popup', async ({ page }) => {
-    await simulerSuite(page, [[{ ...ORIENTATION, prochaine: { ...ORIENTATION.prochaine,
-      uuid: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' } }]]);
-    await ouvrir(page);
-    await ligne(page, G1).locator('button.objectif-prochaine').click();
-    await expect(page.locator('#accueil-message')).toBeVisible();
-    await expect(page.locator('#accueil-message')).toHaveClass(/erreur/);
-    await expect(page.locator('#task-editor-description')).toBeHidden();
-  });
-
-  test('coche : termine la tache, relit les objectifs, affiche la suivante', async ({ page }) => {
-    const suivante = { ...ORIENTATION, prochaine: { ...ORIENTATION.prochaine,
+  test('Done : termine la tache, relit les objectifs, affiche la suivante', async ({ page }) => {
+    const suivante = { ...COMPLETE, prochaine: { ...COMPLETE.prochaine,
       uuid: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', description: 'Acheter une boussole' } };
-    const etat = await simulerSuite(page, [[ORIENTATION], [suivante]]);
+    const etat = await simulerSuite(page, [[COMPLETE], [suivante]]);
     await page.route('**/api/task/*/done', (route) => {
       etat.dones.push({ methode: route.request().method(), uuid: route.request().url().split('/').slice(-2)[0] });
       return route.fulfill({ json: { success: true } });
     });
     await ouvrir(page);
-    await ligne(page, G1).locator('button.objectif-terminer').click();
-    await expect(ligne(page, G1).locator('.objectif-prochaine')).toHaveText('Acheter une boussole');
-    expect(etat.dones).toEqual([{ methode: 'POST', uuid: ORIENTATION.prochaine.uuid }]);
-    await expect(page.locator('#accueil-message')).toHaveText('Tâche terminée : Course au parc de Sceaux');
+    await agir(ligne(page, G1), 'done');
+    await expect(ligne(page, G1).locator('.task-description')).toHaveText('Acheter une boussole');
+    expect(etat.dones).toEqual([{ methode: 'POST', uuid: COMPLETE.prochaine.uuid }]);
     await expect(page.locator('#accueil-message')).not.toHaveClass(/erreur/);
   });
 
-  test('coche refusee : raison affichee en erreur', async ({ page }) => {
-    await simulerSuite(page, [[ORIENTATION]]);
+  test('Done refuse : raison affichee en erreur', async ({ page }) => {
+    await simulerSuite(page, [[COMPLETE]]);
     await page.route('**/api/task/*/done', (route) =>
       route.fulfill({ json: { success: false, message: 'Taskwarrior a refusé' } }));
     await ouvrir(page);
-    await ligne(page, G1).locator('button.objectif-terminer').click();
+    await agir(ligne(page, G1), 'done');
     await expect(page.locator('#accueil-message')).toContainText('Taskwarrior a refusé');
     await expect(page.locator('#accueil-message')).toHaveClass(/erreur/);
-    await expect(ligne(page, G1).locator('.objectif-prochaine')).toHaveText('Course au parc de Sceaux');
+    await expect(ligne(page, G1).locator('.task-description')).toHaveText('Course au parc de Sceaux');
   });
 
-  test('sans prochaine tache : ni edition ni coche', async ({ page }) => {
+  test('sans prochaine tache : aucune carte', async ({ page }) => {
     await simulerSuite(page, [[GREC]]);
     await ouvrir(page);
     await expect(ligne(page, G2).locator('.objectif-prochaine')).toHaveText('Aucune tâche');
-    await expect(ligne(page, G2).locator('button.objectif-prochaine')).toHaveCount(0);
-    await expect(ligne(page, G2).locator('.objectif-terminer')).toHaveCount(0);
+    await expect(ligne(page, G2).locator('.task-card')).toHaveCount(0);
   });
 });

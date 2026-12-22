@@ -299,7 +299,9 @@ def statut_objectif(fiche, taches, maintenant):
 
 def prochaine_tache(fiche, taches, maintenant):
     """Prochaine tache de l'objectif (contrat test_objectifs_prochaine.py) :
-    planifiee echue la plus ancienne, sinon la plus urgente. Pas le solveur."""
+    planifiee echue la plus ancienne, sinon la plus urgente. Pas le solveur.
+    Rend la tache entiere (copie), avec au moins uuid, id, description, project,
+    scheduled, due et urgency (None si absentes)."""
     en_attente = {t.get("uuid") for t in taches if t.get("status") == "pending"}
     candidates = [
         t for t in taches
@@ -317,5 +319,23 @@ def prochaine_tache(fiche, taches, maintenant):
         choix = min(echues, key=lambda t: (t["scheduled"], -(t.get("urgency") or 0)))
     else:
         choix = max(candidates, key=lambda t: t.get("urgency") or 0)
-    return {k: choix.get(k) for k in
-            ("uuid", "id", "description", "project", "scheduled", "due", "urgency")}
+    retour = dict(choix)
+    for cle in ("uuid", "id", "description", "project", "scheduled", "due", "urgency"):
+        retour.setdefault(cle, None)
+    return retour
+
+
+def taches_livrable(fiche, terminees, en_attente):
+    """Constat pour la barre d'un livrable (pas un statut) : terminées du
+    sous-arbre dans [debut, fin], restantes = en attente du sous-arbre."""
+    def compte(taches):
+        return [t for t in taches
+                if TAG not in (t.get("tags") or [])
+                and _dans_le_projet(t.get("project"), fiche["projet"])]
+
+    debut, fin = _date(fiche["debut"]), _date(fiche["fin"])
+    faites = [t for t in compte(terminees)
+              if t.get("status") == "completed" and t.get("end")
+              and debut <= _date(t["end"]) <= fin]
+    restantes = [t for t in compte(en_attente) if t.get("status") == "pending"]
+    return {"terminees": len(faites), "restantes": len(restantes)}

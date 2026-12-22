@@ -120,13 +120,25 @@ Les swimlanes IDM sont un **affichage** de ce plan, pas une saisie à part.
 La page d'accueil (sur PC), servie à `/` depuis le 2026-12-22 (aussi à `/accueil.html`) ; la liste des tâches
 est à `/index.html`. Au premier coup d'œil :
 
-- une ligne par objectif : phrase, statut (couleur), avancement, **prochaine tâche** ;
+- une carte par objectif, **en haut** : phrase, statut (couleur), barre d'avancement, délai, **prochaine tâche** ;
 - un champ d'**ajout rapide** de tâche, toujours visible ;
-- les tâches prévues aujourd'hui ;
+- les tâches prévues aujourd'hui, et le **nombre** de tâches à replanifier (lien vers le calendrier) ;
 - le **nombre** de tâches à trier (la liste elle-même est l'écran de tri quotidien) ;
 - un bandeau « revue hebdo à faire » tant qu'elle n'est pas faite.
 
 Une bascule entre **contextes actifs** (par défaut) et **tout**.
+
+Refonte du 2026-12-22, après le premier essai à la main (« pas du tout intuitive ») :
+
+- toute tâche est affichée par la **TaskCard** commune (`task-card.js`), avec ses actions : ce qui change dans
+  la carte change partout. `prochaine` porte donc la tâche entière dans `GET /api/goals` (une carte partielle
+  effacerait les tags à l'enregistrement) ;
+- état de l'objectif : barre réalisé / cible avec un **repère de l'attendu à date**, et le délai (« reste N
+  jours »). Un livrable garde le statut « Non calculé » ; sa barre montre un constat, tâches terminées sur le
+  total du sous-arbre (`taches` dans `GET /api/goals`), pas une promesse de date ;
+- les glissées ne sont plus listées sur l'accueil : un compteur mène au calendrier, qui les montre en tête de
+  colonne (« À replanifier (N) », contrat `tests/calendrier-replanifier.spec.js`). On les y replanifie comme
+  une tâche jamais planifiée : cliquer la carte, puis glisser sur un créneau.
 
 Bascule (décidé le 2026-12-22, contrats `tests/accueil-contexte.spec.js`, `test_goals_api.py::TestContexte`) :
 c'est le **sélecteur de contexte de la barre nav** (All = tout). L'accueil passe `?context=` à `/api/tasks` et
@@ -152,16 +164,17 @@ pour chaque objectif.
 Tâches prévues aujourd'hui (décidé le 2026-12-21, contrat `tests/accueil-aujourdhui.spec.js`) : tâches en
 attente hors `+goal` et hors sommeil, journée prise dans le fuseau local du navigateur. Y figurent celles dont
 le `scheduled` tombe aujourd'hui, et celles dont le `due` est aujourd'hui ou dépassé (avec la mention
-« échéance aujourd'hui / dépassée »). Celles dont le `scheduled` est passé (**glissées**) sont listées à part,
-« À replanifier », même si elles sont dues aujourd'hui : une tâche en retard doit être replanifiée (cf. revue
-hebdo). La revue hebdo y apparaît comme n'importe quelle tâche. Tri par `scheduled`, puis échéances seules ;
-total « N tâches, durée, M sans durée ». Nom = popup d'édition, coche = terminer, comme la prochaine tâche.
+« échéance aujourd'hui / dépassée »). Celles dont le `scheduled` est passé (**glissées**) sont seulement
+comptées, « N tâches à replanifier », même si elles sont dues aujourd'hui : une tâche en retard doit être
+replanifiée (cf. revue hebdo). La revue hebdo y apparaît comme n'importe quelle tâche. Tri par `scheduled`, puis échéances seules ;
+total « N tâches, durée, M sans durée ».
 
 À trier (décidé le 2026-12-21/22, contrat `tests/accueil-aujourdhui.spec.js`) : tâche en attente **sans
 `estTime`**, planifiée ou non. Compté à part : **estimée mais non planifiée** (`estTime` posé, pas de
 `scheduled`), car une tâche non planifiée ne sera jamais faite. Toutes les tâches en attente (la bascule
 s'appliquera plus tard à toute la page), hors `+goal`, sommeil et `+shopping` (liste de courses) ; les
-bloquées et la revue hebdo comptent. Simples nombres, sans lien tant que l'écran de tri n'existe pas.
+bloquées et la revue hebdo comptent. « À trier » est un simple nombre tant que l'écran de tri n'existe pas ;
+« non planifiées » mène au calendrier.
 
 Ajout rapide : sans aucun champ obligatoire. On peut rattacher la tâche à un objectif dès la création via la
 popup d'édition existante, sans y être obligé.

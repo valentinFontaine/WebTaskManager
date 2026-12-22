@@ -9,6 +9,8 @@
 let calendar;
 let unplannedTasks = [];
 let allTasks = [];
+// Ce que /api/tasks a rendu (contexte de la barre) : source du bloc « À replanifier ».
+let tachesContexte = [];
 // `readyOnly` : ne proposer que les taches dont la duree estimee est connue.
 // Actif par defaut -- c'est la vue de travail attendue -- mais reversible d'un
 // clic, et le choix est retenu d'une visite a l'autre.
@@ -1130,6 +1132,9 @@ function handleSelectDateTimeEvent(eventInfo) {
  */
 async function handleBeforeCreateEvent(eventObj) {
     let newEvent;
+    // Figée avant toute attente : la sélection peut changer pendant l'appel réseau.
+    const carte = selectedTaskCard;
+    const tache = selectedTaskData;
     // Use the temporarily stored event data if available
     if (tempEventData) {
         // Create the event with our modified data
@@ -1171,25 +1176,42 @@ async function handleBeforeCreateEvent(eventObj) {
         // Prepare task data in the format expected by the backend
         const modifiedTaskData = {
             description: newEvent.title,
-            scheduled: newEvent.start ? DateFromISOtoTW(newEvent.start.toISOString()) : null
+            // Format compact UTC : sans ambiguïté de fuseau, et relisible en mémoire.
+            scheduled: newEvent.start
+                ? newEvent.start.toISOString().replace(/\.\d{3}Z$/, 'Z').replace(/[-:]/g, '')
+                : null
         };
 
         const result = await modifyTaskInBackend(newEvent.id, modifiedTaskData);
         if (!result.success) {
             console.error('Failed to sync task to backend:', result.error);
+            calendar.clearGridSelections();
+            showError('Planification refusée : ' + result.error);
+            return;
         }
+
+        // L'ancien créneau (tâche glissée) disparaît avant que le nouveau soit posé.
+        newEvent.calendarId = 'scheduled';
+        calendar.deleteEvent(newEvent.id, 'scheduled');
+        // Mémoire à jour : un refiltrage ne doit pas faire revenir la tâche.
+        [allTasks, tachesContexte].forEach(liste => liste.forEach(t => {
+            if (t.uuid === newEvent.id) t.scheduled = modifiedTaskData.scheduled;
+        }));
+        const connue = allTasks.find(t => t.uuid === newEvent.id);
+        if (connue) newEvent.raw = connue;
     }
 
     calendar.createEvents([newEvent]);
+    calendar.clearGridSelections();
     console.log('Event created :', newEvent);
 
     // NOUVEAU CODE : Suppression de la taskCard et réinitialisation
-    if (selectedTaskCard && selectedTaskData) {
+    if (carte && tache) {
         // Supprimer la taskCard du DOM
-        selectedTaskCard.remove();
+        carte.remove();
 
         // Supprimer la tâche du tableau unplannedTasks (suppression logique)
-        const taskIndex = unplannedTasks.findIndex(task => task.uuid === selectedTaskData.uuid);
+        const taskIndex = unplannedTasks.findIndex(task => task.uuid === tache.uuid);
         if (taskIndex !== -1) {
             unplannedTasks.splice(taskIndex, 1);
         }
@@ -1199,8 +1221,8 @@ async function handleBeforeCreateEvent(eventObj) {
         selectedTaskData = null;
         tempEventData = null;
 
-        // Mettre à jour le compteur de tâches
-        updateTaskCount();
+        // Redessine la colonne : compteurs et bloc « À replanifier ».
+        filterAndDisplayTasks();
     }
 }
 
@@ -1416,6 +1438,7 @@ function loadTasks() {
                 // garde les UUID -- planifiees comprises -- pour savoir plus
                 // bas quels blocs sont dans le filtre et lesquels n'y sont pas.
                 uuidsEnContexte = new Set(initialTasks.map(t => t.uuid));
+                tachesContexte = initialTasks;
                 unplannedTasks = initialTasks.filter(task => !task.scheduled);
                 console.log(`${unplannedTasks.length} tâches non planifiées trouvées`);
                 filterAndDisplayTasks();
@@ -1700,6 +1723,51 @@ function filterAndDisplayTasks() {
     });
 
     displayUnplannedTasks(filteredTasks, masquees);
+    afficherAReplanifier();
+}
+
+// 20261221T093000Z -> Date
+function dateTaskwarrior(s) {
+    const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(s || '');
+    return m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6])) : null;
+}
+
+// Glissées : même définition que l'accueil. Les filtres projet/tags s'appliquent,
+// pas « Prêtes seulement » (le nombre doit être celui de l'accueil).
+function afficherAReplanifier() {
+    const bloc = document.getElementById('a-replanifier');
+    const liste = document.getElementById('a-replanifier-liste');
+    if (!bloc || !liste) return;
+    const maintenant = new Date();
+    const debut = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate());
+    const glissees = tachesContexte.filter(t => {
+        const prevue = dateTaskwarrior(t.scheduled);
+        const attente = dateTaskwarrior(t.wait);
+        return (!t.status || t.status === 'pending')
+            && prevue && prevue < debut
+            && !(t.tags || []).includes('goal')
+            && !(attente && attente > maintenant)
+            && passeProjetEtTags(t);
+    }).sort((a, b) => dateTaskwarrior(a.scheduled) - dateTaskwarrior(b.scheduled));
+
+    bloc.hidden = glissees.length === 0;
+    document.getElementById('a-replanifier-titre').textContent = `À replanifier (${glissees.length})`;
+    liste.innerHTML = '';
+    const deux = n => String(n).padStart(2, '0');
+    glissees.forEach(task => {
+        try {
+            const ligne = document.createElement('div');
+            ligne.dataset.uuid = task.uuid;
+            const date = document.createElement('div');
+            date.className = 'replanifier-date';
+            const prevue = dateTaskwarrior(task.scheduled);
+            date.textContent = `prévue le ${deux(prevue.getDate())}/${deux(prevue.getMonth() + 1)}`;
+            ligne.append(date, taskCardManager.createTaskCard(task, 'full'));
+            liste.appendChild(ligne);
+        } catch (e) {
+            console.error(e);
+        }
+    });
 }
 
 /**
@@ -1998,7 +2066,7 @@ async function modifyTaskInBackend(taskId, taskData) {
 
         return {
             success: data.success,
-            error: data.error || 'Unknown error creating task'
+            error: data.error || data.detail || data.message || `erreur ${response.status}`
         };
        
     } catch (error) {

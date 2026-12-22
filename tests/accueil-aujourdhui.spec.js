@@ -7,13 +7,13 @@
  *
  * ## Classement d'une tâche en attente (hors +goal, hors sommeil : wait > maintenant)
  *   Journée = [00:00:00, 23:59:59] locale du jour courant.
- *   - scheduled avant le début de la journée            -> « À replanifier » (glissée), même si due aujourd'hui
+ *   - scheduled avant le début de la journée            -> glissée : seulement comptée, même si due aujourd'hui
  *   - scheduled dans la journée                          -> « Aujourd'hui »
  *   - due ≤ fin de la journée (et pas glissée)           -> « Aujourd'hui », avec une mention d'échéance
  *   - sinon                                              -> absente
  *   La tâche de revue hebdo n'a pas de traitement particulier : c'est une tâche comme une autre.
  *
- * ## Sélecteurs
+ * ## Sélecteurs (refonte du 2026-12-22 : les tâches sont des TaskCard, task-card.js, comme partout)
  *   #accueil-aujourdhui            : le bloc (toujours présent)
  *   #accueil-aujourdhui-total      : « 3 tâches, 2 h 30 » ; « 1 tâche, 45 min » ;
  *                                    suffixe « , N sans durée » si des tâches n'ont pas d'estTime ;
@@ -22,23 +22,22 @@
  *   #accueil-aujourdhui-liste      : un <li data-uuid> par tâche, triées par scheduled croissant,
  *                                    puis les tâches sans scheduled (échéance seule) par due croissant
  *       .tache-heure    : « HH:MM » locale si scheduled tombe aujourd'hui hors minuit pile, sinon vide
- *       button.tache-nom      : description ; clic -> popup d'édition (task-editor.js)
- *       button.tache-terminer : POST /api/task/<uuid>/done sans confirmation, puis relecture
- *                               de /api/tasks et /api/goals, #accueil-message « Tâche terminée : <desc> »
- *       .tache-duree    : estTime lisible : « 45 min », « 1 h », « 1 h 30 » ; vide sans estTime
  *       .tache-echeance : présent seulement si due ≤ fin de journée :
  *                         « échéance aujourd'hui » (due dans la journée) ou « échéance dépassée »
- *   #accueil-glissees              : bloc masqué s'il n'y a aucune glissée ; titre contenant
- *                                    « À replanifier (N) »
- *   #accueil-glissees-liste        : <li data-uuid>, triées par scheduled croissant, mêmes
- *                                    button.tache-nom / button.tache-terminer, plus
- *       .tache-date     : date planifiée locale « jj/mm »
+ *       .task-card      : la carte commune, avec ses actions (Edit, Done, Start, Stop, Delete).
+ *                         Toute action réussie relit /api/tasks et /api/goals ;
+ *                         un refus s'affiche dans #accueil-message (classe .erreur).
+ *   #accueil-a-replanifier         : lien vers le calendrier (href finissant par calendar-planner.html) :
+ *                                    « 1 tâche à replanifier », « 2 tâches à replanifier » ;
+ *                                    masqué s'il n'y en a aucune ou si /api/tasks échoue.
+ *                                    Aucune liste des glissées sur l'accueil.
  *   #accueil-aujourdhui-erreur     : visible avec le statut HTTP si /api/tasks échoue
  *                                    (les objectifs restent affichés, #accueil-erreur reste masqué)
  *
  * ## Compteurs (décision du 2026-12-22), sur les mêmes tâches de /api/tasks
  *   Toutes les tâches en attente, hors +goal, hors sommeil (wait > maintenant), hors +shopping
- *   (liste de courses, docs/tags.md). Simples nombres, sans lien (l'écran de tri viendra plus tard).
+ *   (liste de courses, docs/tags.md). « À trier » est un simple nombre (l'écran de tri viendra plus tard) ;
+ *   « non planifiées » est un lien vers le calendrier, dont la colonne liste ces mêmes tâches.
  *   #accueil-a-trier         : tâches sans estTime (planifiées ou non) : « 1 à trier », « 6 à trier », « 0 à trier »
  *   #accueil-non-planifiees  : estTime posé, pas de scheduled :
  *                              « 1 estimée non planifiée », « 2 estimées non planifiées », « 0 estimée non planifiée »
@@ -109,8 +108,12 @@ async function ouvrir(page) {
 }
 
 const jour = (page) => page.locator('#accueil-aujourdhui-liste li');
-const glissees = (page) => page.locator('#accueil-glissees-liste li');
+const replanifier = (page) => page.locator('#accueil-a-replanifier');
 const li = (page, liste, t) => page.locator(`#${liste} li[data-uuid="${t.uuid}"]`);
+async function agir(ligne, action) {
+  await ligne.locator('.dropdown-expand').click();
+  await ligne.locator('.task-' + action).click();
+}
 
 test.describe("Accueil : bloc « Aujourd'hui »", () => {
   test('classement : aujourd’hui, puis échéances, dans l’ordre', async ({ page }) => {
@@ -140,12 +143,15 @@ test.describe("Accueil : bloc « Aujourd'hui »", () => {
     await expect(li(page, 'accueil-aujourdhui-liste', ECHEANCE_JOUR).locator('.tache-heure')).toHaveText('');
   });
 
-  test('durée lisible, vide sans estTime', async ({ page }) => {
+  test('chaque tâche est une TaskCard : description et durée', async ({ page }) => {
     await simuler(page);
     await ouvrir(page);
-    await expect(li(page, 'accueil-aujourdhui-liste', MATIN).locator('.tache-duree')).toHaveText('45 min');
-    await expect(li(page, 'accueil-aujourdhui-liste', MINUIT).locator('.tache-duree')).toHaveText('1 h 30');
-    await expect(li(page, 'accueil-aujourdhui-liste', SOIR).locator('.tache-duree')).toHaveText('');
+    await expect(jour(page).locator('.task-card')).toHaveCount(5);
+    const matin = li(page, 'accueil-aujourdhui-liste', MATIN);
+    await expect(matin.locator('.task-description')).toHaveText(MATIN.description);
+    await matin.locator('.dropdown-expand').click();
+    await expect(matin.locator('.task-footer')).toBeVisible();
+    await expect(matin.locator('[name="duration"]')).toHaveText('45min');
   });
 
   test('mention d’échéance : aujourd’hui ou dépassée, absente sinon', async ({ page }) => {
@@ -172,57 +178,67 @@ test.describe("Accueil : bloc « Aujourd'hui »", () => {
     await expect(page.locator('#accueil-aujourdhui-total')).toHaveText('1 tâche, 45 min');
   });
 
-  test('glissées : à part, comptées, triées, avec leur date', async ({ page }) => {
+  test('glissées : un compteur qui mène au calendrier, aucune liste', async ({ page }) => {
     await simuler(page);
     await ouvrir(page);
-    await expect(page.locator('#accueil-glissees')).toBeVisible();
-    await expect(page.locator('#accueil-glissees')).toContainText('À replanifier (2)');
-    const uuids = await glissees(page).evaluateAll((els) => els.map((e) => e.getAttribute('data-uuid')));
-    expect(uuids).toEqual([GLISSEE_ANCIENNE.uuid, GLISSEE_VEILLE.uuid]);
-    await expect(li(page, 'accueil-glissees-liste', GLISSEE_ANCIENNE).locator('.tache-date')).toHaveText('18/12');
-    await expect(li(page, 'accueil-glissees-liste', GLISSEE_VEILLE).locator('.tache-date')).toHaveText('20/12');
-    // Glissée mais due aujourd'hui : reste dans les glissées, pas dans la journée.
-    await expect(li(page, 'accueil-aujourdhui-liste', GLISSEE_VEILLE)).toHaveCount(0);
+    await expect(replanifier(page)).toHaveText('2 tâches à replanifier');
+    await expect(replanifier(page)).toHaveAttribute('href', /calendar-planner\.html$/);
+    for (const t of [GLISSEE_ANCIENNE, GLISSEE_VEILLE]) {
+      await expect(page.locator(`li[data-uuid="${t.uuid}"]`)).toHaveCount(0);
+    }
+    await replanifier(page).click();
+    await expect(page).toHaveURL(/calendar-planner\.html$/);
   });
 
-  test('rien de prévu : message, total et glissées masqués', async ({ page }) => {
+  test('une seule glissée : singulier', async ({ page }) => {
+    await simuler(page, { suites: [[GLISSEE_VEILLE]] });
+    await ouvrir(page);
+    await expect(replanifier(page)).toHaveText('1 tâche à replanifier');
+  });
+
+  test('rien de prévu : message, total et compteur à replanifier masqués', async ({ page }) => {
     await simuler(page, { suites: [[LOIN, SANS_DATE]] });
     await ouvrir(page);
     await expect(page.locator('#accueil-aujourdhui-vide')).toBeVisible();
     await expect(page.locator('#accueil-aujourdhui-vide')).toHaveText("Rien de prévu aujourd'hui");
     await expect(page.locator('#accueil-aujourdhui-total')).toBeHidden();
-    await expect(page.locator('#accueil-glissees')).toBeHidden();
+    await expect(replanifier(page)).toBeHidden();
     await expect(jour(page)).toHaveCount(0);
   });
 
-  test('clic sur une tâche : popup d’édition remplie', async ({ page }) => {
+  test('Edit : popup d’édition remplie', async ({ page }) => {
     const erreurs = [];
     page.on('pageerror', (e) => erreurs.push(e));
     await simuler(page);
     await ouvrir(page);
-    await li(page, 'accueil-aujourdhui-liste', MATIN).locator('button.tache-nom').click();
+    await agir(li(page, 'accueil-aujourdhui-liste', MATIN), 'edit');
     await expect(page.locator('#task-editor-description')).toBeVisible();
     await expect(page.locator('#task-editor-description')).toHaveValue(MATIN.description);
     expect(erreurs).toEqual([]);
   });
 
-  test('clic sur une glissée : popup d’édition remplie', async ({ page }) => {
+  test('Done refusé : raison affichée en erreur, la tâche reste', async ({ page }) => {
     await simuler(page);
+    await page.route('**/api/task/*/done', (route) =>
+      route.fulfill({ json: { success: false, message: 'Taskwarrior a refusé' } }));
     await ouvrir(page);
-    await li(page, 'accueil-glissees-liste', GLISSEE_ANCIENNE).locator('button.tache-nom').click();
-    await expect(page.locator('#task-editor-description')).toHaveValue(GLISSEE_ANCIENNE.description);
+    await agir(li(page, 'accueil-aujourdhui-liste', MATIN), 'done');
+    await expect(page.locator('#accueil-message')).toContainText('Taskwarrior a refusé');
+    await expect(page.locator('#accueil-message')).toHaveClass(/erreur/);
+    await expect(jour(page)).toHaveCount(5);
   });
 
-  test('coche : termine la tâche, relit tâches et objectifs', async ({ page }) => {
+  test('Done : termine la tâche une seule fois, relit tâches et objectifs', async ({ page }) => {
     const apres = TOUTES.filter((t) => t !== MATIN);
     const etat = await simuler(page, { suites: [TOUTES, apres] });
     await ouvrir(page);
     await expect(jour(page)).toHaveCount(5);
     const goalsAvant = etat.goals;
-    await li(page, 'accueil-aujourdhui-liste', MATIN).locator('button.tache-terminer').click();
-    await expect.poll(() => etat.dones).toEqual([MATIN.uuid]);
+    await agir(li(page, 'accueil-aujourdhui-liste', MATIN), 'done');
     await expect(jour(page)).toHaveCount(4);
-    await expect(page.locator('#accueil-message')).toHaveText('Tâche terminée : ' + MATIN.description);
+    expect(etat.dones).toEqual([MATIN.uuid]);
+    await expect(page.locator('#accueil-message')).toBeVisible();
+    await expect(page.locator('#accueil-message')).not.toHaveClass(/erreur/);
     await expect.poll(() => etat.goals).toBeGreaterThan(goalsAvant);
   });
 
@@ -244,6 +260,7 @@ test.describe("Accueil : compteurs « à trier » et « estimées non planifiée
     await expect(page.locator('#accueil-a-trier')).toHaveText('6 à trier');
     // estTime sans scheduled : ECHEANCE_JOUR.
     await expect(page.locator('#accueil-non-planifiees')).toHaveText('1 estimée non planifiée');
+    await expect(page.locator('a#accueil-non-planifiees')).toHaveAttribute('href', /calendar-planner\.html$/);
   });
 
   test('+shopping exclues, pluriel', async ({ page }) => {
@@ -269,7 +286,7 @@ test.describe("Accueil : compteurs « à trier » et « estimées non planifiée
     await simuler(page, { suites: [TOUTES, TOUTES.filter((t) => t !== SOIR)] });
     await ouvrir(page);
     await expect(page.locator('#accueil-a-trier')).toHaveText('6 à trier');
-    await li(page, 'accueil-aujourdhui-liste', SOIR).locator('button.tache-terminer').click();
+    await agir(li(page, 'accueil-aujourdhui-liste', SOIR), 'done');
     await expect(page.locator('#accueil-a-trier')).toHaveText('5 à trier');
   });
 
@@ -279,5 +296,6 @@ test.describe("Accueil : compteurs « à trier » et « estimées non planifiée
     await expect(page.locator('#accueil-aujourdhui-erreur')).toBeVisible();
     await expect(page.locator('#accueil-a-trier')).toBeHidden();
     await expect(page.locator('#accueil-non-planifiees')).toBeHidden();
+    await expect(replanifier(page)).toBeHidden();
   });
 });

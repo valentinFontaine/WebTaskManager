@@ -20,8 +20,9 @@ l'urgence ; pas le solveur ») :
 - sinon : la plus urgente (`urgency` Taskwarrior), planifiee plus tard ou non ;
 - aucune candidate : None.
 
-Retour : {"uuid", "id", "description", "project", "scheduled", "due", "urgency"}
-(absents -> None).
+Retour : la tache entiere (l'accueil en fait une TaskCard, dont l'edition
+effacerait les tags d'une tache partielle), avec au moins les cles "uuid", "id",
+"description", "project", "scheduled", "due", "urgency" (absentes -> None).
 
 Logique pure, sans Taskwarrior : objectifs.py.
 """
@@ -126,7 +127,10 @@ class TestPlanifiee:
 
 def test_forme_du_retour():
     p = objectifs.prochaine_tache(
-        fiche(), [tache(U["1"], 4.5, due="20270215T000000Z")], MAINTENANT)
+        fiche(), [tache(U["1"], 4.5, due="20270215T000000Z", tags=["pro"],
+                        estTime="PT1H")], MAINTENANT)
     assert p == {"uuid": U["1"], "id": 2, "description": "tache 1",
+                 "status": "pending", "entry": "20261201T080000Z",
+                 "tags": ["pro"], "estTime": "PT1H",
                  "project": "SRMix.US", "scheduled": None,
                  "due": "20270215T000000Z", "urgency": 4.5}

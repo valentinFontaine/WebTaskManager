@@ -6,9 +6,11 @@
     <title>Accueil</title>
     <link rel="stylesheet" href="styles.css">
     <script src="nav.js"></script>
+    <link rel="stylesheet" href="task-card-styles.css">
     <link rel="stylesheet" href="task-editor-styles.css">
     <link rel="stylesheet" href="accueil.css">
     <script src="task-editor.js"></script>
+    <script src="task-card.js"></script>
 </head>
 <body>
 <div class="container" id="accueil-page">
@@ -20,40 +22,39 @@
 
     <p id="accueil-revue" class="accueil-revue" role="status" hidden></p>
 
-    <form id="accueil-ajout-form" class="accueil-ajout" autocomplete="off">
-        <input id="accueil-ajout" type="text" placeholder="Ajouter une tâche (Entrée)" aria-label="Ajouter une tâche">
-    </form>
-    <p id="accueil-ajout-erreur" class="accueil-erreur" hidden></p>
-
     <p id="accueil-erreur" class="accueil-erreur" hidden></p>
     <p id="accueil-message" class="accueil-message" hidden></p>
 
-    <section id="accueil-aujourdhui" class="accueil-aujourdhui">
-        <h2 class="accueil-titre">Aujourd'hui <span id="accueil-aujourdhui-total" class="accueil-total" hidden></span></h2>
-        <p id="accueil-aujourdhui-erreur" class="accueil-erreur" hidden></p>
-        <p class="accueil-compteurs">
-            <span id="accueil-a-trier" class="accueil-compteur" hidden></span>
-            <span id="accueil-non-planifiees" class="accueil-compteur" hidden></span>
-        </p>
-        <p id="accueil-aujourdhui-vide" class="accueil-vide" hidden>Rien de prévu aujourd'hui</p>
-        <ul id="accueil-aujourdhui-liste" class="accueil-taches"></ul>
-        <div id="accueil-glissees" hidden>
-            <h3 class="accueil-titre-glissees">À replanifier (<span id="accueil-glissees-nb">0</span>)</h3>
-            <ul id="accueil-glissees-liste" class="accueil-taches"></ul>
-        </div>
-    </section>
-
+    <h2 class="accueil-titre">Objectifs</h2>
     <ul id="accueil-objectifs" class="accueil-objectifs"></ul>
 
     <p id="accueil-vide" class="accueil-vide" hidden>
         Aucun objectif pour l'instant. <a href="goals.html">Définir un objectif (revue trimestrielle)</a>
     </p>
 
+    <form id="accueil-ajout-form" class="accueil-ajout" autocomplete="off">
+        <input id="accueil-ajout" type="text" placeholder="Ajouter une tâche (Entrée)" aria-label="Ajouter une tâche">
+    </form>
+    <p id="accueil-ajout-erreur" class="accueil-erreur" hidden></p>
+
+    <section id="accueil-aujourdhui" class="accueil-aujourdhui">
+        <h2 class="accueil-titre">Aujourd'hui <span id="accueil-aujourdhui-total" class="accueil-total" hidden></span></h2>
+        <p id="accueil-aujourdhui-erreur" class="accueil-erreur" hidden></p>
+        <p class="accueil-compteurs">
+            <a id="accueil-a-replanifier" class="accueil-compteur" href="calendar-planner.html" hidden></a>
+            <span id="accueil-a-trier" class="accueil-compteur" hidden></span>
+            <a id="accueil-non-planifiees" class="accueil-compteur" href="calendar-planner.html" hidden></a>
+        </p>
+        <p id="accueil-aujourdhui-vide" class="accueil-vide" hidden>Rien de prévu aujourd'hui</p>
+        <ul id="accueil-aujourdhui-liste" class="accueil-taches"></ul>
+    </section>
+
     <div id="accueil-illisibles-bloc" hidden>
         <h2 class="accueil-titre-illisibles">Fiches illisibles</h2>
         <ul id="accueil-illisibles" class="accueil-illisibles" hidden></ul>
     </div>
 </div>
+<!-- task-card-templates -->
 <script src="accueil.js"></script>
 </body>
 </html>
