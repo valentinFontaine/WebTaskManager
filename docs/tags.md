@@ -105,7 +105,7 @@ Liste arrêtée le 2026-10-06 (inventaire de la prod : `docs/inventaire-tags.md`
 | Tag | Sens |
 |---|---|
 | `+habit` | routine récurrente (mobilité, repas…) |
-| `+shopping` | à acheter |
+| `+shopping` | à acheter : liste de courses, ni estimée ni planifiée. **Lu par le code** : exclu des compteurs « à trier » et « estimées non planifiées » de l'accueil (`accueil.js`) |
 | `+biocoop` | à acheter dans ce magasin ; d'autres magasins pourront suivre le même modèle |
 | `+home` | maison |
 | `+bricolage` | bricolage et travaux (rénovation, chantier). Remplace `+travaux` (2026-10-11) |

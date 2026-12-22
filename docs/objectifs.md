@@ -143,9 +143,11 @@ le `scheduled` tombe aujourd'hui, et celles dont le `due` est aujourd'hui ou dé
 hebdo). La revue hebdo y apparaît comme n'importe quelle tâche. Tri par `scheduled`, puis échéances seules ;
 total « N tâches, durée, M sans durée ». Nom = popup d'édition, coche = terminer, comme la prochaine tâche.
 
-À trier (décidé le 2026-12-21, pas encore construit) : tâche en attente **sans `estTime`**. Compté à part :
-**estimée mais non planifiée** (`estTime` posé, pas de `scheduled`), car une tâche non planifiée ne sera
-jamais faite. Restent ouverts : périmètre (bascule) et exclusions (`+goal`, revue hebdo, sommeil, bloquées).
+À trier (décidé le 2026-12-21/22, contrat `tests/accueil-aujourdhui.spec.js`) : tâche en attente **sans
+`estTime`**, planifiée ou non. Compté à part : **estimée mais non planifiée** (`estTime` posé, pas de
+`scheduled`), car une tâche non planifiée ne sera jamais faite. Toutes les tâches en attente (la bascule
+s'appliquera plus tard à toute la page), hors `+goal`, sommeil et `+shopping` (liste de courses) ; les
+bloquées et la revue hebdo comptent. Simples nombres, sans lien tant que l'écran de tri n'existe pas.
 
 Ajout rapide : sans aucun champ obligatoire. On peut rattacher la tâche à un objectif dès la création via la
 popup d'édition existante, sans y être obligé.

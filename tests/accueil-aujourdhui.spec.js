@@ -35,6 +35,14 @@
  *       .tache-date     : date planifiée locale « jj/mm »
  *   #accueil-aujourdhui-erreur     : visible avec le statut HTTP si /api/tasks échoue
  *                                    (les objectifs restent affichés, #accueil-erreur reste masqué)
+ *
+ * ## Compteurs (décision du 2026-12-22), sur les mêmes tâches de /api/tasks
+ *   Toutes les tâches en attente, hors +goal, hors sommeil (wait > maintenant), hors +shopping
+ *   (liste de courses, docs/tags.md). Simples nombres, sans lien (l'écran de tri viendra plus tard).
+ *   #accueil-a-trier         : tâches sans estTime (planifiées ou non) : « 1 à trier », « 6 à trier », « 0 à trier »
+ *   #accueil-non-planifiees  : estTime posé, pas de scheduled :
+ *                              « 1 estimée non planifiée », « 2 estimées non planifiées », « 0 estimée non planifiée »
+ *   Masqués tous deux si /api/tasks échoue.
  */
 const { test, expect } = require('@playwright/test');
 
@@ -225,5 +233,51 @@ test.describe("Accueil : bloc « Aujourd'hui »", () => {
     await expect(page.locator('#accueil-aujourdhui-erreur')).toContainText('500');
     await expect(page.locator('#accueil-erreur')).toBeHidden();
     await expect(page.locator('#accueil-vide')).toBeVisible();
+  });
+});
+
+test.describe("Accueil : compteurs « à trier » et « estimées non planifiées »", () => {
+  test('comptés sur toutes les tâches, hors +goal et sommeil', async ({ page }) => {
+    await simuler(page);
+    await ouvrir(page);
+    // Sans estTime : LOIN, SOIR, ECHEANCE_PASSEE, GLISSEE_VEILLE, SANS_DATE, DEMAIN (OBJECTIF, EN_SOMMEIL exclues).
+    await expect(page.locator('#accueil-a-trier')).toHaveText('6 à trier');
+    // estTime sans scheduled : ECHEANCE_JOUR.
+    await expect(page.locator('#accueil-non-planifiees')).toHaveText('1 estimée non planifiée');
+  });
+
+  test('+shopping exclues, pluriel', async ({ page }) => {
+    const lait = tache({ description: 'Lait', tags: ['shopping'] });
+    const piles = tache({ description: 'Piles', tags: ['shopping'], estTime: 'PT10M' });
+    const plans = tache({ description: 'Relire les plans', estTime: 'PT1H' });
+    const devis = tache({ description: 'Devis toiture', estTime: 'PT30M', due: '20270110T230000Z' });
+    const vrac = tache({ description: 'Idée en vrac' });
+    await simuler(page, { suites: [[lait, piles, plans, devis, vrac]] });
+    await ouvrir(page);
+    await expect(page.locator('#accueil-a-trier')).toHaveText('1 à trier');
+    await expect(page.locator('#accueil-non-planifiees')).toHaveText('2 estimées non planifiées');
+  });
+
+  test('aucune : zéro affiché', async ({ page }) => {
+    await simuler(page, { suites: [[MATIN]] });
+    await ouvrir(page);
+    await expect(page.locator('#accueil-a-trier')).toHaveText('0 à trier');
+    await expect(page.locator('#accueil-non-planifiees')).toHaveText('0 estimée non planifiée');
+  });
+
+  test('recomptés après une clôture', async ({ page }) => {
+    await simuler(page, { suites: [TOUTES, TOUTES.filter((t) => t !== SOIR)] });
+    await ouvrir(page);
+    await expect(page.locator('#accueil-a-trier')).toHaveText('6 à trier');
+    await li(page, 'accueil-aujourdhui-liste', SOIR).locator('button.tache-terminer').click();
+    await expect(page.locator('#accueil-a-trier')).toHaveText('5 à trier');
+  });
+
+  test('échec de /api/tasks : compteurs masqués', async ({ page }) => {
+    await simuler(page, { echec: true });
+    await ouvrir(page);
+    await expect(page.locator('#accueil-aujourdhui-erreur')).toBeVisible();
+    await expect(page.locator('#accueil-a-trier')).toBeHidden();
+    await expect(page.locator('#accueil-non-planifiees')).toBeHidden();
   });
 });

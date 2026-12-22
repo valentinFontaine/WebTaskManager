@@ -54,3 +54,4 @@ button.tache-nom:hover { text-decoration: underline; }
     width: 24px; height: 24px; line-height: 20px; padding: 0; cursor: pointer; flex: none;
 }
 .tache-terminer:hover { background: #27ae60; color: #fff; }
+.accueil-compteurs { display: flex; gap: 16px; margin: 4px 0; color: #555; font-size: 14px; }

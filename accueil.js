@@ -259,11 +259,34 @@
                 if (sans) parts.push(`${sans} sans durée`);
                 total.textContent = parts.join(', ');
             }
+            compter(tasks, maintenant);
             erreur.hidden = true;
         } catch (e) {
             erreur.textContent = e.message;
             erreur.hidden = false;
+            $('accueil-a-trier').hidden = true;
+            $('accueil-non-planifiees').hidden = true;
         }
+    }
+
+    // « À trier » = sans estTime ; « estimée non planifiée » = estTime sans scheduled.
+    // Hors +goal, sommeil et +shopping (liste de courses, docs/tags.md).
+    function compter(tasks, maintenant) {
+        let aTrier = 0, nonPlanifiees = 0;
+        for (const t of tasks) {
+            const tags = t.tags || [];
+            if (tags.includes('goal') || tags.includes('shopping')) continue;
+            const wait = dateTW(t.wait);
+            if (wait && wait.getTime() > maintenant.getTime()) continue;
+            if (!dureeMinutes(t.estTime)) aTrier++;
+            else if (!t.scheduled) nonPlanifiees++;
+        }
+        const a = $('accueil-a-trier'), np = $('accueil-non-planifiees');
+        a.textContent = `${aTrier} à trier`;
+        np.textContent = nonPlanifiees > 1 ? `${nonPlanifiees} estimées non planifiées`
+            : `${nonPlanifiees} estimée non planifiée`;
+        a.hidden = false;
+        np.hidden = false;
     }
 
     async function charger() {
