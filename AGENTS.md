@@ -45,8 +45,8 @@ porter de nouvelles fonctionnalités.
   **sur le téléphone** (`serveur-synchro.sh`, port **10222**, Termux:Boot). Les PC l'atteignent par
   `adb forward`, via `wtm synchro` ou le bouton « Sync ». Syncthing ne transporte plus que les
   instantanés de ce serveur (`Tel-vers-pc`, Send Only → Receive Only), jamais une base de travail.
-  **Bascule de la prod à faire par l'utilisateur** : `docs/migration-synchro-taskchampion.md`.
-  Jusque-là, la base du PC n'est synchronisée avec aucun pair.
+  **Bascule faite le 2026-12-23** pour le PC et le téléphone (base du tel : `~/.task-synchro`,
+  `recurrence=off`) ; l'Arch n'est pas encore entré (`docs/migration-synchro-taskchampion.md` §6).
 - Bases jetables sur ce PC : **dev-pc** `taskwarrior-dev`, **test-pc** `taskwarrior-test` (rechargée par
   `outils/recharger-base-test.py`).
 - Le PC tourne sur le fork wilt00 `3.5.0.6` (*nightly*), pas sur l'amont `3.5.0` du téléphone : un test vert
