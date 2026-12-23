@@ -684,9 +684,12 @@ CHAMPS_CALCULES = ('id', 'urgency')
 
 
 def _lire_export(chemin):
+    # Un export redirige par PowerShell 5.1 porte un BOM UTF-8, ou est en UTF-16.
     try:
-        with open(chemin, encoding='utf-8') as f:
-            taches = json.load(f)
+        with open(chemin, 'rb') as f:
+            brut = f.read()
+        encodage = 'utf-16' if brut[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig'
+        taches = json.loads(brut.decode(encodage))
     except (OSError, ValueError) as e:
         raise WtmErreur('export illisible ({}) : {}'.format(chemin, e))
     if not isinstance(taches, list):
