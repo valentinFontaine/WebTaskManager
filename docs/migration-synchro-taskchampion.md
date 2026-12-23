@@ -92,17 +92,17 @@ n'est configuré).
 
 La base de prod du téléphone n'est **pas** `~/.task` : `~/.taskrc` pose
 `data.location=/storage/emulated/0/Documents/Syncthing-Oneplus/taskWarrior/.task`, un dossier
-Syncthing (relevé le 2026-12-22). On ne la déplace pas : le `taskrc` pointe vers une base neuve hors
+Syncthing (relevé le 2026-12-22 ; elle était vide le 2026-12-23). `~/.task` n'est pas libre non plus :
+il garde une base et un hook timewarrior de mars 2025. On ne déplace rien : le `taskrc` pointe vers une base neuve hors
 de Syncthing, et l'ancienne reste en place comme sauvegarde (son partage a été retiré au §2).
 
 Sous Termux :
 
 ```bash
 cp ~/.taskrc ~/.taskrc.avant-migration-$(date +%Y%m%d)
-ls -A ~/.task 2>/dev/null   # doit être vide ou absent : sinon s'arrêter
-mkdir -p ~/.task
-# dans ~/.taskrc : remplacer la ligne data.location par
-#   data.location=/data/data/com.termux/files/home/.task
+mkdir ~/.task-synchro      # doit ne pas exister : sinon s'arrêter
+# dans ~/.taskrc : commenter la ligne data.location et ajouter
+#   data.location=/data/data/com.termux/files/home/.task-synchro
 # et ajouter les trois lignes du §3, plus :
 #   recurrence=off
 task sync
