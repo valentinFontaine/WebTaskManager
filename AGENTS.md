@@ -9,7 +9,7 @@ Instructions opérationnelles pour un agent travaillant sur ce dépôt.
   sur une base jetable** (`taskwarrior-dev`, `taskwarrior-test`, répertoire temporaire). Le
   backend écrit dans les vraies tâches. Voir §3.
 - **Depuis le 2026-09-29, ce PC est un pair de prod** : `C:/Users/irpaui/taskwarrior-prod`, base
-  synchronisée par Syncthing (PC Windows, PC Arch, téléphone une fois réparé). Ne jamais y écrire
+  de prod (PC Windows, PC Arch, téléphone ; synchro par taskchampion, voir §2). Ne jamais y écrire
   ni la viser avec un test, un seed ou un serveur ; seul `task export` y est permis, pour en faire
   une copie jetable (`tools/wtm.py copie`). Voir §2 et §3.
 - **Ne jamais tuer un processus qu'on n'a pas lancé** (pas de `taskkill /IM python.exe`), ni
@@ -40,12 +40,18 @@ porter de nouvelles fonctionnalités.
 ## 2. Topologie des environnements
 
 - **prod-pc** = `C:/Users/irpaui/taskwarrior-prod`, usage quotidien réel depuis le 2026-09-29 : ne jamais y toucher.
-  La prod est une base Syncthing à trois pairs (PC Windows, PC Arch, téléphone à sa réparation).
+  La prod a trois pairs (PC Windows, PC Arch, téléphone), chacun avec sa base complète.
+- **Synchro des données : `task sync`** (décision du 2026-12-18), avec `taskchampion-sync-server`
+  **sur le téléphone** (`serveur-synchro.sh`, port **10222**, Termux:Boot). Les PC l'atteignent par
+  `adb forward`, via `wtm synchro` ou le bouton « Sync ». Syncthing ne transporte plus que les
+  instantanés de ce serveur (`Tel-vers-pc`, Send Only → Receive Only), jamais une base de travail.
+  **Bascule faite le 2026-12-23** pour le PC et le téléphone (base du tel : `~/.task-synchro`,
+  `recurrence=off`) ; l'Arch n'est pas encore entré (`docs/migration-synchro-taskchampion.md` §6).
 - Bases jetables sur ce PC : **dev-pc** `taskwarrior-dev`, **test-pc** `taskwarrior-test` (rechargée par
   `outils/recharger-base-test.py`).
 - Le PC tourne sur le fork wilt00 `3.5.0.6` (*nightly*), pas sur l'amont `3.5.0` du téléphone : un test vert
   ici ne prouve rien sur le binaire de prod.
-- Le code circule par git, les données par Syncthing (jamais par le dépôt). Le serveur de prod du PC peut
+- Le code circule par git, les données par `task sync` (jamais par le dépôt). Le serveur de prod du PC peut
   tourner pendant qu'on développe.
 - **Serveur de prod du PC** : worktree `../WebTaskManager-prod` (branche `prod`, son propre venv), lancé par
   `Webtaskmanager-prod.ps1` sur **:1875**. Mise à jour : `git merge master` dans ce worktree, puis
@@ -204,6 +210,7 @@ Tout passe par `run_task_command()` (`main_fastapi.py`), qui appelle
 | `task +review status:recurring export`, `task rc.confirmation=off <uuid> done`, `task add "Revue hebdo" +review recur:weekly due:monday` | `GET /api/revue`, `POST /api/revue/clore`, `POST /api/revue/programmer` (`revue.py`) |
 | `task add …` ×n, puis `task rc.confirmation=off <uuid> modify +milestone estTime:30min depends:…` | `POST /api/task/{uuid}/split` (`decoupage.py`) |
 | `task status:pending export` puis `task <jalon> done` | `POST /api/task/{id}/done` (clôture des jalons) |
+| `task sync` (via `wtm.synchro`, forward adb) ; lecture seule via `wtm.etat_synchro` | `POST /api/sync`, `GET /api/sync/etat` |
 | `task export`, `task import <fichier UTF-8>`, `task rc.confirmation=off <uuid> delete` (annulation d'une création seulement) | serveur MCP `tools/mcp_taskwarrior.py` (lots proposés, appliqués, annulés ; base fixée par `WTM_MCP_TASKRC`, état hors de la base dans `WTM_MCP_ETAT`). Spec : `openspec/changes/serveur-mcp-taskwarrior/` |
 
 **UDA requis dans le `taskrc`** (définition de référence : `example_taskrc.txt`) :
@@ -299,6 +306,7 @@ déploiement ou de revenir sur le choix du fork natif.
 |---|---|
 | `docs/topologie-environnements.md` | Syncthing, chemins réels du téléphone, entrée d'un pair dans la prod, pièges de topologie |
 | `docs/deploiement-telephone.md` | modifier ou diagnostiquer `deploy.sh` / `seed-staging.sh` |
+| `docs/migration-synchro-taskchampion.md` | bascule de la prod vers `task sync`, entrée d'un pair, `wtm comparer` |
 | `docs/decisions.md` | avant de proposer une refonte ou de revenir sur une décision passée |
 | `docs/tags.md` | sens de chaque tag fonctionnel (`+fixed`, `+external`…), avant de lire ou d'écrire un tag dans le code |
 | `docs/metadata-taches-reference.md` | (préexistant) référence des métadonnées de tâches |

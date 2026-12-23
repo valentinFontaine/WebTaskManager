@@ -11,9 +11,12 @@
  *   - champs de filtre `filter` et `pri` : pas de contrepartie cote page.
  *     (`project` et `tags` sont revenus au lot 1, ainsi que la barre de
  *     resume, qui est ce qui rend l'etat persistant supportable.)
- *   - indicateur de synchronisation (`/api/sync/status`) et flux SSE
- *     (`/api/events`) : endpoints absents. Le SSE d'origine ne gerait pas
- *     l'echec, et aurait boucle en reconnexion indefiniment.
+ *   - flux SSE (`/api/events`) : endpoint absent. Le SSE d'origine ne gerait
+ *     pas l'echec, et aurait boucle en reconnexion indefiniment.
+ *   - (l'indicateur de synchronisation est de retour, sur d'autres routes :
+ *     bouton #tw-sync-btn, `GET /api/sync/etat` et `POST /api/sync`, cf.
+ *     tests/nav-synchro.spec.js ; masque tant que l'etat n'est pas connu ou si
+ *     aucun serveur de synchro n'est configure.)
  *   - lien Agenda : la page n'existe pas encore.
  *
  * Tout cela est retire, pas reecrit : la structure d'origine est conservee
@@ -195,6 +198,22 @@
 }
 #tw-add-area:hover #tw-add-btn { background: #3498db; }
 
+/* synchro */
+#tw-sync-area { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-right: 8px; }
+#tw-sync-area[hidden] { display: none; }
+#tw-sync-btn {
+    padding: 3px 9px; border-radius: 4px; border: none; font-size: 14px;
+    cursor: pointer; white-space: nowrap;
+    color: rgba(255,255,255,0.75); background: rgba(255,255,255,0.08);
+}
+#tw-sync-btn:hover:not(:disabled) { background: rgba(255,255,255,0.18); color: #fff; }
+#tw-sync-btn:disabled { cursor: progress; opacity: 0.6; }
+#tw-sync-btn[data-etat="absent"] { color: rgba(255,255,255,0.4); }
+#tw-sync-btn[data-etat="ok"]     { color: #2ecc71; }
+#tw-sync-btn[data-etat="erreur"] { color: #e74c3c; }
+#tw-sync-etat { color: rgba(255,255,255,0.6); font-size: 12px; white-space: nowrap; }
+#tw-sync-btn[data-etat="erreur"] ~ #tw-sync-etat { color: #e74c3c; }
+
 /* btn-bar buttons */
 .tw-ctx-btn, .tw-status-btn {
     padding: 3px 9px; border-radius: 4px; border: none; font-size: 14px;
@@ -269,6 +288,10 @@
                 links +
             `</div>` +
             `<div class="tw-bar-right">` +
+                `<div id="tw-sync-area" hidden>` +
+                    `<button id="tw-sync-btn" data-etat="pret" title="Synchroniser">Sync</button>` +
+                    `<span id="tw-sync-etat"></span>` +
+                `</div>` +
                 `<div id="tw-add-area" title="Add task">` +
                     `<span id="tw-count" class="tw-count"></span>` +
                     `<button id="tw-add-btn" tabindex="-1">+</button>` +
@@ -429,6 +452,73 @@
         return navEditeurPromise;
     }
 
+    // ── Synchro (etape 3 du chantier synchro-taskchampion) ────────────────────
+    function heureLocale(iso) {
+        const d = new Date(iso);
+        if (isNaN(d)) return '';
+        return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+
+    function afficherSync(etatBtn, texte, titre) {
+        const btn = document.getElementById('tw-sync-btn');
+        const lbl = document.getElementById('tw-sync-etat');
+        if (!btn || !lbl) return;
+        btn.dataset.etat = etatBtn;
+        lbl.innerHTML = esc(texte || '');
+        lbl.title = titre || '';
+    }
+
+    function initSync() {
+        const zone = document.getElementById('tw-sync-area');
+        const btn  = document.getElementById('tw-sync-btn');
+        if (!zone || !btn) return;
+
+        fetch('/api/sync/etat').then(r => r.json()).then(corps => {
+            const d = corps && corps.data;
+            if (!corps || !corps.success || !d || !d.configure) return;
+            zone.hidden = false;
+            const der = d.derniere;
+            const texte = der ? (der.succes ? 'Synchro ' + heureLocale(der.quand) : 'Échec synchro') : '';
+            afficherSync(d.joignable ? 'pret' : 'absent', texte,
+                         der && !der.succes ? der.message : (d.detail || ''));
+            if (der && !der.succes) btn.dataset.etat = d.joignable ? 'pret' : 'absent';
+        }).catch(() => { /* indicateur facultatif : reste masque */ });
+
+        btn.addEventListener('click', async () => {
+            if (btn.disabled) return;
+            btn.disabled = true;
+            afficherSync('en-cours', 'Synchro…', 'Synchronisation en cours');
+            let echec = null;
+            try {
+                const r = await fetch('/api/sync', { method: 'POST' });
+                let corps = null;
+                try { corps = await r.json(); } catch { /* corps non JSON */ }
+                if (!r.ok) {
+                    echec = (corps && (corps.detail || corps.error)) || ('Erreur HTTP ' + r.status);
+                } else if (!corps || !corps.success) {
+                    echec = (corps && corps.error) || 'Échec de la synchronisation';
+                    if (corps && corps.data && corps.data.reprise && !/wtm reprise/.test(echec)) {
+                        echec += ' (lancer `wtm reprise`)';
+                    }
+                }
+            } catch (e) {
+                echec = 'Serveur injoignable : ' + (e && e.message ? e.message : e);
+            }
+            btn.disabled = false;
+            if (echec !== null) {
+                if (typeof echec !== 'string') echec = JSON.stringify(echec);
+                afficherSync('erreur', 'Échec synchro', echec);
+                document.dispatchEvent(new CustomEvent('tw-show-notification',
+                    { detail: { message: echec, type: 'error' } }));
+                return;
+            }
+            afficherSync('ok', 'Synchro ' + heureLocale(new Date().toISOString()), 'Synchronisation réussie');
+            document.dispatchEvent(new CustomEvent('tw-filter-change', { detail: getState() }));
+            document.dispatchEvent(new CustomEvent('tw-show-notification',
+                { detail: { message: 'Synchronisé', type: 'success' } }));
+        });
+    }
+
     // ── Event wiring ──────────────────────────────────────────────────────────
     function bindEvents() {
         // Brand text → refresh with blink
@@ -571,6 +661,8 @@
             remplirProjets(noms);
             return noms;
         });
+
+        initSync();
 
         // Background: fetch notification timeout
         fetch('/api/config').then(r => r.json()).then(d => {

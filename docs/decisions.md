@@ -39,6 +39,31 @@ backend Flask) et `tests/task-manager.spec.js` codait `http://localhost:5000` en
 court-circuitant `baseURL`. Les deux ont été corrigés, la cible est paramétrable par
 environnement, et le garde-fou `TASKRC` a été ajouté.
 
+### 2026-12-18 — Synchro par taskchampion, serveur sur le téléphone
+
+Le problème : Syncthing synchronise des **fichiers**. Deux pairs qui modifient
+`taskchampion.sqlite3` entre deux passages produisent un `sync-conflict`, et le camp perdant perd
+ses modifications ; c'est ce qui a obligé à fusionner des instances à la main.
+
+Retenu : la synchronisation native de Taskwarrior 3 (`task sync`), avec `taskchampion-sync-server`
+compilé sous Termux (`cargo install`) et **hébergé sur le téléphone**. Chaque pair garde sa base
+complète et travaille hors ligne ; les PC synchronisent quand le téléphone est branché
+(`adb forward`). Chiffrement de bout en bout. Syncthing ne sert plus qu'à sauvegarder les
+instantanés du serveur vers les PC.
+
+Écarté :
+- un fichier de serveur par appareil : les bases ne se rejoindraient jamais, et faire lire à un
+  pair la boîte d'un autre casse la chaîne de versions ;
+- un serveur toujours allumé ou hébergé en ligne : pas de machine allumée en permanence, perte de
+  l'usage hors ligne, données pro chez un tiers ;
+- une app Android native : tout le calendrier à recoder ; à reconsidérer si la PWA ne suffit pas ;
+- un agenda CalDAV modifiable dans les deux sens (déjà écarté le 2026-09-23).
+
+Mesuré avant de décider (2026-12-18) : le serveur compile sous Termux en 4 min ; l'amont `3.5.0`
+et le fork du PC se synchronisent dans les deux sens ; conflit sur un même champ → le plus récent
+gagne ; Termux survit à la veille profonde forcée. Outillage : `serveur-synchro.sh`,
+`wtm synchro|reprise|comparer`, `POST /api/sync`, PWA. Bascule : `docs/migration-synchro-taskchampion.md`.
+
 ### Fait
 
 - créer le remote git et cloner proprement sur le PC

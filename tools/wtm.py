@@ -9,6 +9,13 @@ TASKDATA herite (il l'emporterait sur le taskrc).
 
 Deux gestes de planification en lecture seule : `planifier` lance le planificateur
 sans jamais ecrire dans Taskwarrior, `faisabilite` dit si un projet tient une echeance.
+
+Deux gestes de synchro avec le serveur taskchampion du telephone (via `adb forward`) :
+`synchro` fait `task sync` sur une base designee ; `reprise` reprend un pair plus avance
+que le serveur (export, base mise de cote, base neuve, sync, import, sync).
+Sous Termux (`sur_le_telephone`), le serveur ecoute sur le localhost de la machine :
+ni adb ni forward. `etat_synchro` renseigne l'interface, en lecture seule : il ne pose
+aucun forward, ne lance jamais `sync` et ne leve jamais.
 """
 
 import argparse
@@ -16,9 +23,13 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.request
+import urllib.parse
 import uuid as _uuid
 from datetime import date, datetime, timedelta, timezone
 
@@ -432,6 +443,181 @@ def analyser_plan(plan, taches, projet=None, contextes=('pro', 'perso')):
             'verdict': verdict}
 
 
+def executer_adb(args):
+    """Lance `adb` (binaire surchargeable par WTM_ADB), sans shell."""
+    binaire = os.environ.get('WTM_ADB') or 'adb'
+    # shutil.which suit PATHEXT : il trouve un relais adb.cmd, que subprocess
+    # (qui ne cherche que adb.exe) ne trouverait pas seul.
+    chemin = shutil.which(binaire) or binaire
+    try:
+        fini = subprocess.run([chemin, *args], capture_output=True, text=True,
+                              encoding='utf-8', shell=False)
+    except FileNotFoundError:
+        raise WtmErreur('adb introuvable ({}) : installer platform-tools ou poser WTM_ADB'
+                        .format(binaire))
+    return fini.returncode, fini.stdout, fini.stderr
+
+
+def serveur_repond(url):
+    """True si le serveur donne une reponse HTTP quelconque (meme 4xx)."""
+    try:
+        urllib.request.urlopen(url, timeout=3).close()
+    except urllib.error.HTTPError:
+        return True
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+    return True
+
+
+def _get_rc(taskrc, cle):
+    code, sortie, err = executer_task(taskrc, ['_get', cle])
+    if code != 0:
+        raise WtmErreur('{} illisible : {}'.format(cle, err.strip()))
+    return sortie.strip()
+
+
+def sur_le_telephone():
+    """True si le code tourne sous Termux (le serveur est alors sur le localhost)."""
+    return 'com.termux' in os.environ.get('PREFIX', '')
+
+
+def _preparer_synchro(taskrc, cible_prod):
+    """Controles communs a synchro et reprise, avant toute ecriture.
+
+    Rend (base, telephone, port) ; telephone et port valent None pour un
+    serveur local en fichier (sans adb).
+    """
+    base = base_effective(taskrc)
+    if _normaliser(base) == _normaliser(BASE_PROD) and not cible_prod:
+        raise WtmErreur('base de prod visee sans --cible-prod')
+    url = _get_rc(taskrc, 'rc.sync.server.url')
+    local = _get_rc(taskrc, 'rc.sync.local.server_dir')
+    if not url and not local:
+        raise WtmErreur('aucun serveur configure : sync.server.url absent du taskrc')
+    if not url:
+        # task ne cree pas le dossier du serveur local : on le cree s'il a un parent.
+        if not os.path.isdir(local) and os.path.isdir(os.path.dirname(local)):
+            os.mkdir(local)
+        return base, None, None
+
+    analyse = urllib.parse.urlparse(url)
+    if analyse.hostname not in ('localhost', '127.0.0.1'):
+        raise WtmErreur('serveur {} refuse : seul localhost (via adb forward) est permis'
+                        .format(url))
+    try:
+        port = analyse.port
+    except ValueError:
+        port = None
+    if not port:
+        raise WtmErreur('port absent de sync.server.url : ' + url)
+
+    if sur_le_telephone():
+        if not serveur_repond(url):
+            raise WtmErreur('serveur injoignable sur {} : lancer '
+                            '`serveur-synchro.sh status` pour le diagnostiquer'.format(url))
+        return base, None, port
+
+    code, sortie, err = executer_adb(['devices'])
+    if code != 0:
+        raise WtmErreur('adb devices en echec : ' + err.strip())
+    etats = [l.split() for l in sortie.splitlines()[1:] if len(l.split()) >= 2]
+    prets = [e[0] for e in etats if e[1] == 'device']
+    if not prets:
+        if any(e[1] == 'unauthorized' for e in etats):
+            raise WtmErreur('telephone non autorise : accepter la cle USB sur le telephone')
+        raise WtmErreur('aucun telephone en etat device (adb devices)')
+    if len(prets) > 1:
+        raise WtmErreur('plusieurs telephones branches : {}'.format(', '.join(prets)))
+    code, _, err = executer_adb(['forward', 'tcp:{}'.format(port), 'tcp:{}'.format(port)])
+    if code != 0:
+        raise WtmErreur('adb forward en echec : ' + err.strip())
+    if not serveur_repond(url):
+        raise WtmErreur('serveur injoignable sur {} : verifier Termux:Boot ou '
+                        '`serveur-synchro.sh status` sur le telephone'.format(url))
+    return base, prets[0], port
+
+
+def etat_synchro(taskrc):
+    """Etat pour l'interface : {'configure', 'joignable', 'detail'}. Lecture seule."""
+    try:
+        url = _get_rc(taskrc, 'rc.sync.server.url')
+        local = _get_rc(taskrc, 'rc.sync.local.server_dir')
+    except WtmErreur as e:
+        return {'configure': False, 'joignable': False, 'detail': str(e)}
+    if not url and not local:
+        return {'configure': False, 'joignable': False,
+                'detail': 'aucun serveur configure : sync.server.url absent du taskrc'}
+    if not url:
+        return {'configure': True, 'joignable': True,
+                'detail': 'serveur local en fichier : ' + local}
+    if serveur_repond(url):
+        return {'configure': True, 'joignable': True, 'detail': 'serveur joignable : ' + url}
+    if sur_le_telephone():
+        return {'configure': True, 'joignable': False,
+                'detail': 'serveur injoignable sur {} : `serveur-synchro.sh status`'.format(url)}
+    try:
+        code, sortie, err = executer_adb(['devices'])
+    except WtmErreur as e:
+        return {'configure': True, 'joignable': False, 'detail': str(e)}
+    if code != 0:
+        return {'configure': True, 'joignable': False,
+                'detail': 'adb devices en echec : ' + err.strip()}
+    etats = [l.split() for l in sortie.splitlines()[1:] if len(l.split()) >= 2]
+    prets = [e[0] for e in etats if e[1] == 'device']
+    if len(prets) == 1:
+        return {'configure': True, 'joignable': True, 'detail': 'telephone ' + prets[0]}
+    if len(prets) > 1:
+        detail = 'plusieurs telephones branches : ' + ', '.join(prets)
+    elif any(e[1] == 'unauthorized' for e in etats):
+        detail = 'telephone non autorise : accepter la cle USB sur le telephone'
+    else:
+        detail = 'aucun telephone en etat device (adb devices)'
+    return {'configure': True, 'joignable': False, 'detail': detail}
+
+
+def _task_sync(taskrc):
+    code, sortie, err = executer_task(taskrc, ['sync'])
+    if code != 0:
+        texte = (sortie or '') + '\n' + (err or '')
+        bas = texte.lower()
+        if '410' in bas or 'gone' in bas or 'out of sync' in bas:
+            raise WtmErreur('pair plus avance que le serveur : lancer `wtm reprise` ({})'
+                            .format(texte.strip()))
+        raise WtmErreur('task sync en echec : ' + (err.strip() or sortie.strip()))
+    return sortie
+
+
+def synchro(taskrc, cible_prod=False):
+    """Synchronise la base designee avec le serveur taskchampion du telephone."""
+    base, telephone, port = _preparer_synchro(taskrc, cible_prod)
+    sortie = _task_sync(taskrc)
+    return {'base': base, 'telephone': telephone, 'port': port, 'sortie': sortie}
+
+
+def reprise(taskrc, cible_prod=False):
+    """Reprend un pair plus avance que le serveur : export, base mise de cote,
+    base neuve, sync, import, sync."""
+    base, _, _ = _preparer_synchro(taskrc, cible_prod)
+    taches = _exporter(taskrc)
+    donnees = base.rstrip('/\\')
+    sauvegarde = donnees + '.avant-reprise-' + datetime.now().strftime('%Y%m%d-%H%M%S')
+    os.rename(donnees, sauvegarde)
+    try:
+        with open(os.path.join(sauvegarde, 'export-avant-reprise.json'), 'w',
+                  encoding='utf-8') as f:
+            json.dump(taches, f, ensure_ascii=False)
+        os.makedirs(donnees)
+        _task_sync(taskrc)
+    except BaseException:
+        shutil.rmtree(donnees, ignore_errors=True)
+        os.rename(sauvegarde, donnees)
+        raise
+    _importer(taskrc, taches)
+    _task_sync(taskrc)
+    return {'sauvegarde': sauvegarde, 'importees': len(taches),
+            'taches': len(_exporter(taskrc))}
+
+
 def planifier(taskrc, sortie_dir, projet=None, echeance=None, cible_prod=False,
               horizon_jours=120):
     """Calcule un plan sans rien ecrire dans Taskwarrior ; rend l'analyse du plan."""
@@ -494,8 +680,58 @@ def faisabilite(taskrc, sortie_dir, projet, echeance, cible_prod=False):
             'verdict': verdict}
 
 
+CHAMPS_CALCULES = ('id', 'urgency')
+
+
+def _lire_export(chemin):
+    # Un export redirige par PowerShell 5.1 porte un BOM UTF-8, ou est en UTF-16.
+    try:
+        with open(chemin, 'rb') as f:
+            brut = f.read()
+        encodage = 'utf-16' if brut[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig'
+        taches = json.loads(brut.decode(encodage))
+    except (OSError, ValueError) as e:
+        raise WtmErreur('export illisible ({}) : {}'.format(chemin, e))
+    if not isinstance(taches, list):
+        raise WtmErreur('export illisible ({}) : liste de taches attendue'.format(chemin))
+    return {t['uuid']: t for t in taches}
+
+
+def _normaliser_tache(t):
+    n = {k: v for k, v in t.items() if k not in CHAMPS_CALCULES}
+    for k in ('tags', 'depends'):
+        if isinstance(n.get(k), list):
+            n[k] = sorted(n[k])
+    return n
+
+
+def comparer(export_a, export_b):
+    """Compare deux exports `task export` par uuid. Lecture seule.
+
+    Ignore les champs calcules (id, urgency) et l'ordre des tags/depends.
+    """
+    a, b = _lire_export(export_a), _lire_export(export_b)
+    resume = lambda t: {'uuid': t['uuid'], 'description': t.get('description', ''),
+                        'status': t.get('status'), 'modified': t.get('modified')}
+    differentes, identiques = [], 0
+    for uuid in sorted(a.keys() & b.keys()):
+        na, nb = _normaliser_tache(a[uuid]), _normaliser_tache(b[uuid])
+        if na == nb:
+            identiques += 1
+            continue
+        champs = sorted(k for k in na.keys() | nb.keys() if na.get(k) != nb.get(k))
+        ma, mb = na.get('modified', ''), nb.get('modified', '')
+        differentes.append({'uuid': uuid, 'description': na.get('description', ''),
+                            'champs': champs, 'modified_a': ma, 'modified_b': mb,
+                            'plus_recent': 'a' if ma > mb else 'b' if mb > ma else 'egal'})
+    return {'identiques': identiques,
+            'seulement_a': [resume(a[u]) for u in sorted(a.keys() - b.keys())],
+            'seulement_b': [resume(b[u]) for u in sorted(b.keys() - a.keys())],
+            'differentes': differentes}
+
+
 def main(argv=None):
-    """Point d'entree CLI ; rend 0, ou 2 sur WtmErreur."""
+    """Point d'entree CLI ; rend 0, ou 2 sur WtmErreur (comparer : 1 si ecart)."""
     p = argparse.ArgumentParser(prog='wtm')
     sub = p.add_subparsers(dest='cmd', required=True)
     c = sub.add_parser('copie')
@@ -520,8 +756,28 @@ def main(argv=None):
     fa.add_argument('--projet', required=True)
     fa.add_argument('--echeance', required=True)
     fa.add_argument('--cible-prod', action='store_true')
+    for nom in ('synchro', 'reprise'):
+        sp = sub.add_parser(nom)
+        sp.add_argument('--taskrc', required=True)
+        sp.add_argument('--cible-prod', action='store_true')
+    co = sub.add_parser('comparer')
+    co.add_argument('export_a')
+    co.add_argument('export_b')
     args = p.parse_args(argv)
     try:
+        if args.cmd == 'comparer':
+            res = comparer(args.export_a, args.export_b)
+            print('{} identique(s), {} seulement dans A, {} seulement dans B, {} differente(s)'
+                  .format(res['identiques'], len(res['seulement_a']), len(res['seulement_b']),
+                          len(res['differentes'])))
+            for cote, cle in (('A', 'seulement_a'), ('B', 'seulement_b')):
+                for t in res[cle]:
+                    print('  seulement dans {} : {} [{}] {}'.format(
+                        cote, t['uuid'], t['status'], t['description']))
+            for d in res['differentes']:
+                print('  differente : {} {} ; champs {} ; plus recente : {}'.format(
+                    d['uuid'], d['description'], ', '.join(d['champs']), d['plus_recent']))
+            return 0 if not (res['seulement_a'] or res['seulement_b'] or res['differentes']) else 1
         if args.cmd == 'copie':
             print(copier(args.source, args.dest))
         elif args.cmd == 'audit':
@@ -536,6 +792,14 @@ def main(argv=None):
             res = faisabilite(args.taskrc, args.sortie, args.projet, args.echeance,
                               cible_prod=args.cible_prod)
             print(json.dumps(res, ensure_ascii=False, indent=2))
+        elif args.cmd == 'synchro':
+            res = synchro(args.taskrc, cible_prod=args.cible_prod)
+            print('synchro ok : base {} ; telephone {} ; port {}'.format(
+                res['base'], res['telephone'] or '(serveur local)', res['port'] or '-'))
+        elif args.cmd == 'reprise':
+            res = reprise(args.taskrc, cible_prod=args.cible_prod)
+            print('reprise ok : {} tache(s) importee(s), {} en base ; ancienne base : {}'
+                  .format(res['importees'], res['taches'], res['sauvegarde']))
         else:
             res = appliquer(args.lot, args.taskrc, cible_prod=args.cible_prod)
             print('{} operation(s) appliquee(s)'.format(res['appliquees']))
