@@ -6,16 +6,17 @@
 > PC Arch, téléphone) garde sa base complète et se synchronise par `task sync` avec
 > `taskchampion-sync-server`, hébergé **sur le téléphone**. Voir « Synchro par taskchampion »
 > ci-dessous. Les mentions de Syncthing comme canal des données, plus bas, décrivent l'état
-> d'avant ; elles restent vraies jusqu'à la bascule (`docs/migration-synchro-taskchampion.md`).
+> d'avant la bascule, faite le 2026-12-23 pour le PC et le téléphone (l'Arch reste à faire entrer,
+> §6 de `docs/migration-synchro-taskchampion.md`).
 
 ### Synchro par taskchampion
 
 | | Téléphone (Termux) | PC Windows | PC Arch |
 |---|---|---|---|
-| base | `~/.task` | `C:\Users\irpaui\taskwarrior-prod\data` | à relever |
+| base | `~/.task-synchro` (l'ancienne, vide, reste dans `Syncthing-Oneplus/taskWarrior`) | `C:\Users\irpaui\taskwarrior-prod\data` | à relever |
 | serveur de synchro | **oui** : `serveur-synchro.sh`, `localhost:10222`, données `~/taskchampion-serveur` | non | non |
 | accès au serveur | direct | `adb forward tcp:10222 tcp:10222` (posé par `wtm synchro`) | idem, par câble |
-| WebTaskManager | :1875 (Termux:Boot après la bascule) + PWA | :1875 (`../WebTaskManager-prod`) | au choix |
+| WebTaskManager | :1875 (Termux:Boot, `~/.termux/boot/20-webtaskmanager`) + PWA dans Brave | :1875 (`../WebTaskManager-prod`) | au choix |
 | planificateur | non | **oui** | au choix |
 
 - Clés du `taskrc`, identiques sur les trois pairs : `sync.server.url`, `sync.server.client_id`,
