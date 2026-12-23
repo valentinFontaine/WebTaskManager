@@ -135,6 +135,8 @@
     $('revue-programmer').addEventListener('click',
         () => agir('/api/revue/programmer', 'Revue programmée chaque lundi.'));
     document.addEventListener('tw-task-added', () => charger());
+    // Émis par la barre après une synchro. Les filtres projet/tags (clientOnly) ne concernent pas la revue.
+    document.addEventListener('tw-filter-change', (e) => { if (!e.detail || !e.detail.clientOnly) charger(); });
 
     window.ObjectifCard.monterCartes({ modalId: 'revue-task-editor', message, recharger: charger });
     charger();

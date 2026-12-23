@@ -153,6 +153,19 @@ test.describe('Revue hebdo', () => {
     expect(Number(await page.locator('#revue-clore').evaluate(b => getComputedStyle(b).opacity))).toBeLessThan(0.7);
   });
 
+  test('après une synchro réussie, la revue se recharge', async ({ page }) => {
+    let synchros = 0;
+    await page.route('**/api/sync/etat', r => r.fulfill({ json: { success: true,
+      data: { configure: true, joignable: true, detail: '', derniere: null } } }));
+    await page.route('**/api/sync', r => { synchros++; return r.fulfill({ json: { success: true, data: {} } }); });
+    const suivi = await ouvrir(page);
+    await expect(page.locator('#revue-en-retard-titre')).toHaveText('En retard (0)');
+    suivi.etat = { ...suivi.etat, en_retard: [t(3)], peut_clore: false };
+    await page.locator('#tw-sync-btn').click();
+    await expect(page.locator('#revue-en-retard-titre')).toHaveText('En retard (1)');
+    expect(synchros).toBe(1);
+  });
+
   test('API en échec : erreur visible, clôture impossible', async ({ page }) => {
     await ouvrir(page, {}, { echec: true });
     await expect(page.locator('#revue-erreur')).toContainText('boum');

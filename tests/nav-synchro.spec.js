@@ -94,7 +94,7 @@ test.describe('bouton Synchroniser', () => {
   test('succes : un seul POST meme sur double clic, puis rechargement des taches',
     async ({ page }) => {
       const vus = await preparer(page, { delai: 400 });
-      await page.goto('/');
+      await page.goto('/index.html');
       await expect.poll(() => vus.taches).toBeGreaterThan(0);
       const tachesAvant = vus.taches;
       const btn = page.locator('#tw-sync-btn');
@@ -113,7 +113,7 @@ test.describe('bouton Synchroniser', () => {
     const vus = await preparer(page, { reponse: { status: 200, body: {
       success: false, error: 'telephone non autorise : accepter la cle USB sur le telephone',
       data: { reprise: false } } } });
-    await page.goto('/');
+    await page.goto('/index.html');
     await expect.poll(() => vus.taches).toBeGreaterThan(0);
     const tachesAvant = vus.taches;
     await page.locator('#tw-sync-btn').click();
