@@ -69,6 +69,16 @@ def test_tags_dans_un_autre_ordre_ne_different_pas(tmp_path):
     assert res['identiques'] == 1
 
 
+@pytest.mark.parametrize('encodage', ['utf-8-sig', 'utf-16'])
+def test_export_redirige_par_powershell(tmp_path, encodage):
+    """PowerShell 5.1 : `task export > f.json` ecrit un BOM UTF-8, ou de l'UTF-16."""
+    texte = json.dumps([tache('a', 'Écrire')], ensure_ascii=False)
+    ps = tmp_path / 'ps.json'
+    ps.write_bytes(texte.encode(encodage))
+    res = wtm.comparer(str(ps), ecrire(tmp_path, 'b.json', [tache('a', 'Écrire')]))
+    assert res['identiques'] == 1
+
+
 def test_export_illisible(tmp_path):
     mauvais = tmp_path / 'm.json'
     mauvais.write_text('pas du json', encoding='utf-8')

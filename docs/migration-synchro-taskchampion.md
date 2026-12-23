@@ -90,22 +90,40 @@ n'est configuré).
 
 ## 5. Téléphone : repartir d'une base vide
 
+La base de prod du téléphone n'est **pas** `~/.task` : `~/.taskrc` pose
+`data.location=/storage/emulated/0/Documents/Syncthing-Oneplus/taskWarrior/.task`, un dossier
+Syncthing (relevé le 2026-12-22). On ne la déplace pas : le `taskrc` pointe vers une base neuve hors
+de Syncthing, et l'ancienne reste en place comme sauvegarde (son partage a été retiré au §2).
+
 Sous Termux :
 
 ```bash
-mv ~/.task ~/.task.avant-migration-$(date +%Y%m%d)
-mkdir ~/.task
-# ajouter au taskrc de prod (~/.taskrc) les trois lignes du §3, plus :
+cp ~/.taskrc ~/.taskrc.avant-migration-$(date +%Y%m%d)
+ls -A ~/.task 2>/dev/null   # doit être vide ou absent : sinon s'arrêter
+mkdir -p ~/.task
+# dans ~/.taskrc : remplacer la ligne data.location par
+#   data.location=/data/data/com.termux/files/home/.task
+# et ajouter les trois lignes du §3, plus :
 #   recurrence=off
 task sync
+task rc.context=none status:pending count   # même nombre que sur le PC
 task export > ~/export-tel.json
 ```
+
+`rc.context=none` : sans lui, un contexte actif filtre le compte (« No matches » trompeur pendant la
+répétition du 2026-12-22). Le binaire amont ne connaît pas `_get rc.data.location` : vérifier la base
+effective avec `task show data.location`.
 
 Sur le PC : `adb pull` de `export-tel.json`, nouvel export de la prod, puis
 `python tools/wtm.py comparer prod.json export-tel.json` : **code de retour 0 attendu** (aucun écart).
 
 Puis l'interface du téléphone : `./deploy.sh` (met à jour le clone de prod et relance :1875 ; le
-garde-fou Syncthing est sauté dès que `~/.taskrc` nomme un serveur). Pour la relancer au démarrage,
+garde-fou Syncthing est sauté dès que `~/.taskrc` nomme un serveur). **Au 2026-12-22, `deploy.sh`
+s'arrête à son étape 4** : 25 tests échouent sur le staging, aucun lié à la synchro (planificateur
+absent du téléphone, module `mcp` absent du venv, deux tests qui supposent Windows ou le fork). Tant
+qu'ils ne sont pas corrigés, mettre le clone de prod à jour à la main
+(`git -C ~/phone-sync-projects/WebTaskManager pull --ff-only`, puis
+`./venv/bin/pip install -r requirements.txt`) et relancer :1875. Pour la relancer au démarrage,
 ajouter un second hook Termux:Boot, `~/.termux/boot/20-webtaskmanager` :
 
 ```sh
@@ -137,5 +155,6 @@ un export de la prod.
 ## Retour arrière
 
 - Avant le §5 : retirer les trois lignes du `taskrc` du PC. La base du PC n'a pas changé de contenu.
-- Après : remettre `~/.task.avant-migration-*` en place sur le téléphone ou l'Arch et retirer les
-  lignes de synchro. Le PC garde tout.
+- Après : sur le téléphone, remettre `~/.taskrc.avant-migration-*` en place (l'ancienne base n'a pas
+  bougé) ; sur l'Arch, remettre la base mise de côté et retirer les lignes de synchro. Le PC garde
+  tout.
