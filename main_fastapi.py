@@ -30,10 +30,12 @@ import decoupage
 import objectifs
 import vue_ensemble
 import revue
+import semaine
 from config import (
     DEVELOPER_MODE, DEBUG_FILE, TASK_TIMEOUT, KANBAN_COLUMNS,
     NOTIFICATION_TIMEOUT, CONTEXT_CACHE_TTL,
     PORT, BASE_PROD, DOSSIER_PROD, FERMER_JALONS_AUTO,
+    PLANIFICATEUR_CONFIG, PLANIFICATEUR_RACINE,
 )
 from fastapi_models import TaskBase, TaskCreate, TaskModify, ResponseModel, CommandResult
 
@@ -635,6 +637,7 @@ async def get_tasks(
     if result.success:
         try:
             tasks_data = json.loads(result.stdout)
+            tasks_data = [t for t in tasks_data if not semaine.est_bloc(t)]
             # Sort tasks by urgency in descending order
             tasks_data.sort(key=lambda x: x.get('urgency', 0), reverse=True)
             return ResponseModel(
@@ -1560,7 +1563,12 @@ def _importer_objectif(existante, corps):
     erreurs = objectifs.valider_fiche(fiche)
     if erreurs:
         raise HTTPException(status_code=400, detail={"erreurs": erreurs})
-    tache = objectifs.tache_pour_import(existante, fiche, _horodatage_tw())
+    relue = _importer_tache(objectifs.tache_pour_import(existante, fiche, _horodatage_tw()))
+    return {"success": True, "goal": objectifs.lire_fiche(relue)}
+
+
+def _importer_tache(tache):
+    """Un `task import` sur un fichier UTF-8 ; rend la tache relue. 502 si refuse."""
 
     chemin = None
     try:
@@ -1580,7 +1588,7 @@ def _importer_objectif(existante, corps):
         raise HTTPException(status_code=502, detail=f"Erreur Taskwarrior : {resultat.stderr}")
 
     relue = _exporter(tache["uuid"])
-    return {"success": True, "goal": objectifs.lire_fiche(relue[0] if relue else tache)}
+    return relue[0] if relue else tache
 
 
 @app.get("/api/goals")
@@ -1654,6 +1662,8 @@ def _ajouter_statuts(goals, en_attente):
                        if g in calculables else None)
         g["taches"] = (objectifs.taches_livrable(g, terminees, en_attente)
                        if g["nature"] == "deliverable" and g in calculables else None)
+        g["charge"] = (objectifs.charge_restante(g, en_attente)
+                       if g["nature"] == "deliverable" else None)
 
 
 @app.post("/api/goals")
@@ -1669,6 +1679,60 @@ async def modifier_objectif(goal_id: str, corps: FicheObjectif):
     if not exporte or not objectifs.est_objectif(exporte[0]):
         raise HTTPException(status_code=404, detail="Objectif introuvable")
     return _importer_objectif(exporte[0], corps)
+
+
+# --- Semaine type (semaine.py, contrat test_semaine.py) -------------------------
+
+class FicheBloc(BaseModel):
+    nom: str
+    genre: str
+    creneaux: List[Creneau] = []
+
+
+def _importer_bloc(existante, corps):
+    bloc = corps.model_dump()
+    erreurs = semaine.valider_bloc(bloc)
+    if erreurs:
+        raise HTTPException(status_code=400, detail={"erreurs": erreurs})
+    relue = _importer_tache(semaine.tache_pour_import(existante, bloc, _horodatage_tw()))
+    return {"success": True, "bloc": semaine.lire_bloc(relue)}
+
+
+def _bloc_existant(bloc_id):
+    if not _est_uuid_canonique(bloc_id):
+        raise HTTPException(status_code=400, detail="Identifiant de bloc invalide")
+    exporte = _exporter(bloc_id)
+    if not exporte or not semaine.est_bloc(exporte[0]):
+        raise HTTPException(status_code=404, detail="Bloc introuvable")
+    return exporte[0]
+
+
+@app.get("/api/semaine")
+async def lire_semaine():
+    """Blocs de la semaine type et fiches d'objectif (sans statut), en une commande."""
+    donnees = semaine.lire_semaine(_exporter_json(f'task {semaine.FILTRE} export'))
+    donnees["modele"] = [] if donnees["blocs"] else semaine.modele(
+        PLANIFICATEUR_CONFIG or os.path.join(PLANIFICATEUR_RACINE, "config.json"))
+    return donnees
+
+
+@app.post("/api/blocs")
+async def creer_bloc(corps: FicheBloc):
+    return _importer_bloc(None, corps)
+
+
+@app.put("/api/blocs/{bloc_id}")
+async def modifier_bloc(bloc_id: str, corps: FicheBloc):
+    return _importer_bloc(_bloc_existant(bloc_id), corps)
+
+
+@app.delete("/api/blocs/{bloc_id}")
+async def supprimer_bloc(bloc_id: str):
+    _bloc_existant(bloc_id)
+    resultat = run_task_command(f'task rc.confirmation=off {bloc_id} delete')
+    if not resultat.success:
+        raise HTTPException(status_code=502, detail=f"Erreur Taskwarrior : {resultat.stderr}")
+    return {"success": True}
 
 
 # ----- Vue d'ensemble -------------------------------------------------------

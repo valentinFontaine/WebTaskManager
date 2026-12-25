@@ -103,6 +103,10 @@
                         <input type="checkbox" id="filter-hors-filtre" checked>
                         Blocs hors filtre
                     </label>
+                    <label class="filter-toggle" for="filter-semaine-type">
+                        <input type="checkbox" id="filter-semaine-type" checked>
+                        Semaine type
+                    </label>
                 </div>
                 
                 <div id="a-replanifier" class="a-replanifier" hidden>
@@ -196,6 +200,8 @@
     <script src="task-card.js"></script>
     <script src="task-editor.js"></script>
     <script src="calendar-planner.js"></script>
+    <script src="semaine-commun.js"></script>
+    <script src="semaine-fond.js"></script>
     <script>
         // Initialiser taskEditor pour calendar-planner
         document.addEventListener('DOMContentLoaded', () => {

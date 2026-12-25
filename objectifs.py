@@ -41,6 +41,10 @@ def _entier(valeur):
 
 # --- annotation ---------------------------------------------------------------
 
+def ecrire_creneaux(creneaux):
+    return ",".join("%s-%s-%s" % (c["jour"], c["debut"], c["fin"]) for c in creneaux)
+
+
 def ecrire_annotation(fiche):
     parties = [PREFIXE, "nature=%s" % fiche["nature"]]
     cible = fiche.get("cible")
@@ -54,12 +58,11 @@ def ecrire_annotation(fiche):
         parties.append("tolerance=%d%%" % tolerance)
     creneaux = fiche.get("creneaux") or []
     if creneaux:
-        parties.append("slots=" + ",".join(
-            "%s-%s-%s" % (c["jour"], c["debut"], c["fin"]) for c in creneaux))
+        parties.append("slots=" + ecrire_creneaux(creneaux))
     return " ".join(parties)
 
 
-def _lire_creneaux(valeur):
+def lire_creneaux(valeur):
     creneaux = []
     for morceau in valeur.split(","):
         m = _CRENEAU_RE.match(morceau)
@@ -71,19 +74,25 @@ def _lire_creneaux(valeur):
     return creneaux
 
 
-def lire_annotation(texte):
-    if not isinstance(texte, str) or not texte.startswith(PREFIXE):
-        raise ErreurFiche("annotation sans prefixe %r" % PREFIXE)
+def lire_jetons(texte, prefixe, cles):
+    """{cle: valeur} d'une annotation `prefixe cle=valeur ...` ; cles strictes."""
+    if not isinstance(texte, str) or not texte.startswith(prefixe):
+        raise ErreurFiche("annotation sans prefixe %r" % prefixe)
     brut = {}
-    for jeton in texte[len(PREFIXE):].split():
+    for jeton in texte[len(prefixe):].split():
         cle, sep, valeur = jeton.partition("=")
         if not sep or not valeur:
             raise ErreurFiche("jeton malforme : %r" % jeton)
-        if cle not in CLES:
+        if cle not in cles:
             raise ErreurFiche("cle inconnue : %r" % cle)
         if cle in brut:
             raise ErreurFiche("cle en double : %r" % cle)
         brut[cle] = valeur
+    return brut
+
+
+def lire_annotation(texte):
+    brut = lire_jetons(texte, PREFIXE, CLES)
     nature = brut.get("nature")
     if nature not in NATURES:
         raise ErreurFiche("nature absente ou inconnue : %r" % nature)
@@ -112,7 +121,7 @@ def lire_annotation(texte):
             raise ErreurFiche("tolerance malformee : %r" % brut["tolerance"])
         tolerance = int(m.group(1))
 
-    creneaux = _lire_creneaux(brut["slots"]) if "slots" in brut else []
+    creneaux = lire_creneaux(brut["slots"]) if "slots" in brut else []
     return {"nature": nature, "cible": cible, "tolerance": tolerance,
             "creneaux": creneaux}
 
@@ -156,8 +165,12 @@ def valider_fiche(fiche):
         if not isinstance(tag, str) or not _TAG_RE.fullmatch(tag):
             erreurs.append("Tag invalide : %r (une lettre, puis lettres, chiffres ou _)." % (tag,))
 
-    valides = []
-    for c in fiche.get("creneaux") or []:
+    return erreurs + valider_creneaux(fiche.get("creneaux"))
+
+
+def valider_creneaux(creneaux):
+    erreurs, valides = [], []
+    for c in creneaux or []:
         if (c.get("jour") not in JOURS
                 or not _HEURE_RE.match(c.get("debut") or "")
                 or not _HEURE_RE.match(c.get("fin") or "")):
@@ -179,13 +192,17 @@ def est_objectif(tache):
     return TAG in (tache.get("tags") or [])
 
 
-def lire_fiche(tache):
+def derniere_annotation(tache, prefixe):
     annotations = [a for a in (tache.get("annotations") or [])
-                   if (a.get("description") or "").startswith(PREFIXE)]
+                   if (a.get("description") or "").startswith(prefixe)]
     if not annotations:
-        raise ErreurFiche("aucune annotation %r" % PREFIXE)
+        raise ErreurFiche("aucune annotation %r" % prefixe)
     # A egalite de date (entry est a la seconde), la derniere ajoutee fait foi.
-    derniere = max(reversed(annotations), key=lambda a: a.get("entry") or "")
+    return max(reversed(annotations), key=lambda a: a.get("entry") or "")["description"]
+
+
+def lire_fiche(tache):
+    annotation = derniere_annotation(tache, PREFIXE)
     fiche = {
         "uuid": tache.get("uuid"),
         "phrase": tache.get("description"),
@@ -194,7 +211,7 @@ def lire_fiche(tache):
         "fin": tache.get("due"),
         "tags": [t for t in (tache.get("tags") or []) if t != TAG],
     }
-    fiche.update(lire_annotation(derniere["description"]))
+    fiche.update(lire_annotation(annotation))
     return fiche
 
 
@@ -339,3 +356,19 @@ def taches_livrable(fiche, terminees, en_attente):
               and debut <= _date(t["end"]) <= fin]
     restantes = [t for t in compte(en_attente) if t.get("status") == "pending"]
     return {"terminees": len(faites), "restantes": len(restantes)}
+
+
+def charge_restante(fiche, en_attente):
+    """Travail estime restant dans le sous-arbre : la semaine type le rapporte aux
+    semaines qui restent. Les taches sans duree sont comptees a part."""
+    minutes, sans_duree = 0, 0
+    for t in en_attente:
+        if (t.get("status") != "pending" or TAG in (t.get("tags") or [])
+                or not _dans_le_projet(t.get("project"), fiche["projet"])):
+            continue
+        duree = _minutes(t.get("estTime"))
+        if duree is None:
+            sans_duree += 1
+        else:
+            minutes += duree
+    return {"minutes": round(minutes), "sans_duree": sans_duree}

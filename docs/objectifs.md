@@ -98,6 +98,27 @@ créneaux perso intacts. Vacances et déplacements : au cas par cas. Les blocs p
 trimestrielle, mais ils se décident surtout au dernier moment : **la revue hebdo doit pouvoir suspendre ou
 déplacer des créneaux pour une semaine donnée.**
 
+### L'écran (2026-12-25)
+
+En haut de la page Objectifs (`semaine.js`), une grille du lundi au dimanche. On y pose deux choses :
+
+- des **blocs** (Travail, Temps perso, Asso…), chacun compté en travail ou en perso : le temps dont on dispose.
+  Un bloc est une tâche `+timeblock` endormie (`docs/tags.md`) ;
+- les **créneaux des objectifs**, écrits dans leur fiche (`slots=`), les mêmes que dans le formulaire.
+
+Tout s'enregistre aussitôt, avec « Annuler ». Si aucun bloc n'existe, la page propose les horaires de la
+grille du planificateur (`timeSlots`). Le **calendrier** montre la même semaine en fond, dans toutes les
+semaines ; un objectif n'y paraît qu'entre ses dates. Ce fond n'est pas un événement : rien n'est planifié.
+
+**Est-ce réaliste ?** Le besoin par semaine est ce qui reste à faire divisé par les semaines restantes (une au
+moins) : heures pour un objectif de temps, séances pour une fréquence (comptées à la durée moyenne de ses
+créneaux, une heure sans créneau), `estTime` des tâches en attente pour un livrable. Le verdict compare ce qui
+manque au temps libre **du même genre** : *tient*, *possible* (la place existe, il reste à poser les créneaux,
+ou un créneau est mal placé), *impossible*. Le genre d'un objectif vient de son tag `pro`/`perso`, sinon de la
+racine de son projet. Limites : ni les réunions, ni les vacances, ni le travail hors objectifs ne sont déduits.
+
+Le solveur ne lit pas encore ces blocs : il garde sa propre grille.
+
 ## Les quatre moments
 
 ### Revue trimestrielle

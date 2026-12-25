@@ -98,7 +98,10 @@
         try {
             const r = await fetch('/api/goals');
             if (!r.ok) throw new Error('HTTP ' + r.status);
-            afficher(await r.json());
+            const donnees = await r.json();
+            afficher(donnees);
+            // Les mêmes objets pour la semaine type (semaine.js), sans seconde lecture.
+            document.dispatchEvent(new CustomEvent('objectifs:charges', { detail: donnees.goals || [] }));
         } catch (e) {
             afficherErreurs(['Chargement des objectifs impossible : ' + e.message]);
             $('objectif-form').hidden = false;
@@ -159,6 +162,8 @@
         if (g) for (const c of g.creneaux || []) ajouterCreneau(c);
         majNature();
         $('objectif-form').hidden = false;
+        // La semaine type et la liste repoussent le formulaire sous l'écran.
+        $('objectif-form').scrollIntoView({ block: 'nearest' });
     }
 
     function fermerFormulaire() {
@@ -255,6 +260,13 @@
             try { natif.showPicker(); } catch { natif.focus(); }
         });
     }
+
+    // Créneaux posés sur la grille pendant que le formulaire de l'objectif est ouvert.
+    document.addEventListener('semaine:modifiee', (e) => {
+        if ($('objectif-form').hidden || uuidEdite !== e.detail.uuid) return;
+        $('objectif-creneaux').replaceChildren();
+        for (const c of e.detail.creneaux) ajouterCreneau(c);
+    });
 
     majNature();
     chargerProjets();

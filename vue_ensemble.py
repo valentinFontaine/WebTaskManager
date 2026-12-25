@@ -88,7 +88,9 @@ class _Calcul:
 
     def __init__(self, taches, maintenant, essai, tags_qui):
         self.maintenant, self.essai, self.tags_qui = maintenant, essai, tags_qui
-        self.taches = {t["uuid"]: t for t in taches if "goal" not in (t.get("tags") or [])}
+        # Ni les objectifs, ni les blocs de la semaine type (semaine.py) ne sont du travail.
+        self.taches = {t["uuid"]: t for t in taches
+                       if not {"goal", "timeblock"} & set(t.get("tags") or [])}
         # Une dependance absente de l'export est terminee : elle ne retient rien.
         self.amont = {i: [d for d in dict.fromkeys(_depends(t)) if d in self.taches]
                       for i, t in self.taches.items()}

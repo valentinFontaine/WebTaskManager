@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="styles.css">
     <script src="nav.js"></script>
     <link rel="stylesheet" href="goals.css">
+    <link rel="stylesheet" href="semaine.css">
 </head>
 <body>
 <div class="container" id="goals-page">
@@ -15,6 +16,39 @@
             <h1>Objectifs</h1>
         </div>
     </header>
+
+    <section id="semaine" aria-label="Semaine type">
+        <div class="semaine-tete">
+            <h2>Ma semaine type</h2>
+            <span id="semaine-etat" role="status"></span>
+        </div>
+        <div id="semaine-bilan" hidden>
+            <p id="semaine-verdict" role="status"></p>
+            <div id="semaine-temps"></div>
+        </div>
+        <p id="semaine-aide"></p>
+        <div class="semaine-corps">
+            <div class="semaine-panneau">
+                <h3>Mes blocs</h3>
+                <ul id="semaine-blocs"></ul>
+                <button type="button" id="semaine-nouveau-bloc">+ Nouveau bloc</button>
+                <h3>Mes objectifs</h3>
+                <ul id="semaine-objectifs"></ul>
+                <p id="semaine-sans-objectif" hidden>Aucun objectif en cours. Crée-en un plus bas.</p>
+            </div>
+            <div class="semaine-cadre">
+                <div id="semaine-jours-entete"></div>
+                <div id="semaine-grille"></div>
+                <div id="semaine-vide" hidden></div>
+            </div>
+        </div>
+        <div id="semaine-bulle" role="dialog" aria-label="Créneau" hidden></div>
+        <div class="semaine-retour">
+            <span id="semaine-message" role="status" hidden></span>
+            <span id="semaine-erreur" role="alert" title="Cliquer pour fermer"></span>
+            <button type="button" id="semaine-fin" hidden>Terminé</button>
+        </div>
+    </section>
 
     <div class="objectifs-toolbar">
         <button type="button" id="objectif-nouveau">Nouvel objectif</button>
@@ -78,6 +112,8 @@
         </div>
     </form>
 </div>
+<script src="semaine-commun.js"></script>
+<script src="semaine.js"></script>
 <script src="goals.js"></script>
 </body>
 </html>
