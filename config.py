@@ -43,12 +43,12 @@ FERMER_JALONS_AUTO = os.environ.get('WTM_FERMER_JALONS', '') == '1'
 
 
 # --- Agenda Outlook ---------------------------------------------------------
-#: Lecture automatique de l'agenda (demarrage, toutes les 10 min, avant un calcul).
+#: Lecture automatique de l'agenda (demarrage, toutes les heures, avant un calcul).
 #: Seul le serveur de prod du PC la demande : les autres importeraient le vrai agenda
 #: dans une base de test. `POST /api/agendas` reste possible partout.
 AGENDA_AUTO = (os.environ.get('WTM_AGENDA', '') == '1' and os.name == 'nt'
                and not DEVELOPER_MODE)
-AGENDA_PERIODE = 600
+AGENDA_PERIODE = 3600
 
 
 # --- Ordonnanceur (depot voisin) -----------------------------------------

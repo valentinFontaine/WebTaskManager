@@ -2,7 +2,7 @@
 """Contrat de l'ecriture de l'agenda dans Taskwarrior et du verrou des reunions.
 
 Passe : `POST /api/agendas` (manuelle), `main_fastapi.passe_automatique` (au
-demarrage, toutes les 10 min) et avant « Calculer », les deux dernieres seulement si
+demarrage, toutes les heures) et avant « Calculer », les deux dernieres seulement si
 WTM_AGENDA=1. Etat dans `main_fastapi.AGENDAS_ETAT`, lu par `GET /api/agendas/etat`.
 
 - Outlook ferme ou illisible : message, rien d'ecrit, 200 `success: false`.
@@ -199,7 +199,7 @@ class TestEtat:
         assert etat()["provisoires"] == []
 
     def test_les_changements_restent_jusqu_a_etre_vus(self, poste):
-        """Une passe sans nouveaute, 10 min plus tard, ne doit pas les effacer."""
+        """Une passe sans nouveaute, une heure plus tard, ne doit pas les effacer."""
         poste(evt())
         client.post("/api/agendas")
         poste(evt(), taches=[dict(REUNION, scheduled=dans(2))])
