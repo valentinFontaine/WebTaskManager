@@ -33,6 +33,30 @@ def est_verrouillee(tache):
     return bool(tache.get(UDA))
 
 
+_LIBELLES = {"scheduled": "la date", "estTime": "la durée", "description": "le titre"}
+
+
+def refus_de_modification(tache, voulue):
+    """Message si `voulue` (la tache complete apres modification) touche a ce que
+    l'agenda possede ; None si elle est permise. Une valeur renvoyee a l'identique passe."""
+    if not est_verrouillee(tache):
+        return None
+    touches = []
+    for cle, libelle in _LIBELLES.items():
+        avant, apres = tache.get(cle) or None, voulue.get(cle) or None
+        if avant != apres and not (cle == "estTime" and _duree(avant) is not None
+                                   and _duree(avant) == _duree(apres)):
+            touches.append(libelle)
+    perdus = set(tache.get("tags") or []) - set(voulue.get("tags") or [])
+    touches += ["le tag +" + t for t in ("fixed", "meeting") if t in perdus]
+    return message_verrou(touches) if touches else None
+
+
+def message_verrou(touches):
+    return "Réunion de l'agenda Outlook : %s se change dans Outlook, pas ici." % (
+        ", ".join(touches))
+
+
 def _instant(texte):
     return datetime.strptime(texte, _FORMAT)
 
@@ -101,6 +125,20 @@ def _aligner(tache, evenement):
         alignee["tags"] = sorted(tags + manquants)
         differents.append("tags")
     return alignee, differents
+
+
+def cumuler(anciens, nouveaux):
+    """Changements pas encore vus, un par reunion. Une reunion close n'est pas une
+    nouvelle ; deux deplacements de suite gardent la date de depart du premier."""
+    cumul = {c["uuid"]: c for c in anciens}
+    for c in nouveaux:
+        if c["genre"] == "close":
+            continue
+        precedent = cumul.pop(c["uuid"], None)
+        if precedent and precedent["genre"] == c["genre"] == "deplacee":
+            c = dict(c, avant=precedent["avant"])
+        cumul[c["uuid"]] = c
+    return list(cumul.values())
 
 
 def comparer(lecture, taches, maintenant):

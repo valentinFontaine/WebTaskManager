@@ -29,6 +29,7 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import wtm  # noqa: E402  (en premier : il met la racine du depot dans sys.path)
+import agendas  # noqa: E402
 import decoupage  # noqa: E402
 import objectifs  # noqa: E402
 from wtm import WtmErreur  # noqa: E402
@@ -463,6 +464,11 @@ def _normaliser_operation(op, taches, crees, bloquants, avertissements, ctx):
                      ', '.join(s.get('description', '') for s in norm['sous_taches'])))]}
         return norm, ligne
     projetee = _construire(avant, norm, _maintenant_utc())
+    if nom == 'modifier':
+        refus = agendas.refus_de_modification(_trouver(avant, norm['uuid']), projetee)
+        if refus:
+            bloque(refus)
+            return None
     ctx['projetees'] = [t for t in avant if t['uuid'] != projetee['uuid']] + [projetee]
     if not set(projetee.get('tags') or []) & {'pro', 'perso'}:
         bloque('tâche sans contexte : ni pro ni perso après l\'opération')

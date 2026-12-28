@@ -8,6 +8,8 @@ sa due. Contrat : test_decoupage.py.
 
 import re
 
+import agendas
+
 # Temps propre du jalon : symbolique, pour que le planificateur n'ait pas a
 # connaitre +milestone (choix de l'utilisateur du 2026-10-07).
 ESTTIME_JALON = '30min'
@@ -59,6 +61,8 @@ def nom_sous_projet_libre(projet, base, projets_existants):
 
 
 def _verifier_decoupable(tache):
+    if agendas.est_verrouillee(tache):
+        raise ErreurDecoupage(409, agendas.message_verrou(["le découpage"]))
     if tache.get('status') != 'pending':
         raise ErreurDecoupage(409, "Seule une tâche en attente peut être découpée.")
     if 'milestone' in (tache.get('tags') or []):

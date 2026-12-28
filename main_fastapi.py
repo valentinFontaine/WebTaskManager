@@ -4,6 +4,7 @@ TaskWarrior Web UI - FastAPI Backend Server
 A modern FastAPI server to interface with TaskWarrior commands
 """
 
+import asyncio
 import subprocess
 import sys
 import json
@@ -25,9 +26,11 @@ from pydantic import BaseModel
 import plan_runner
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
 import wtm  # noqa: E402
+import agendas
 import import_csv
 import decoupage
 import objectifs
+import outlook
 import vue_ensemble
 import revue
 import semaine
@@ -36,6 +39,7 @@ from config import (
     NOTIFICATION_TIMEOUT, CONTEXT_CACHE_TTL,
     PORT, BASE_PROD, DOSSIER_PROD, FERMER_JALONS_AUTO,
     PLANIFICATEUR_CONFIG, PLANIFICATEUR_RACINE,
+    AGENDA_AUTO, AGENDA_PERIODE,
 )
 from fastapi_models import TaskBase, TaskCreate, TaskModify, ResponseModel, CommandResult
 
@@ -299,9 +303,13 @@ async def lifespan(app: FastAPI):
     print(f"Access the interface at: http://localhost:{PORT}")
     print(f"FastAPI docs available at: http://localhost:{PORT}/docs")
 
+    veille = asyncio.create_task(_veiller_agenda()) if AGENDA_AUTO else None
+
     yield
     
     # Shutdown
+    if veille:
+        veille.cancel()
     print("Shutting down TaskWarrior Web UI...")
 
 
@@ -454,10 +462,13 @@ async def calculer_plan(request: Request):
         projets, horizon = perimetre_du_calcul(corps)
     except ValueError as erreur:
         return ResponseModel(success=False, error=str(erreur))
+    if AGENDA_AUTO and plan_runner.etat()["statut"] not in _STATUTS_OCCUPES:
+        await asyncio.to_thread(passe_automatique)
     accepte, resultat = plan_runner.lancer(
         empreinte=empreinte_base(), projets=projets, horizon_detaille=horizon)
     if not accepte:
         return ResponseModel(success=False, error=resultat)
+    _modifier_etat_agendas(recalculer=False)
     return ResponseModel(success=True, data=resultat)
 
 
@@ -1082,6 +1093,146 @@ def etat_synchronisation():
     return ResponseModel(success=True, data=etat)
 
 
+# --- Agenda Outlook -> taches (agendas.py, outlook.py) --------------------------
+
+AGENDAS_ETAT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'agendas-etat.json')
+_STATUTS_OCCUPES = ("en_cours", "validation")
+_verrou_agendas = threading.Lock()          # une seule passe a la fois
+_verrou_etat_agendas = threading.Lock()     # le fichier d'etat seulement, jamais long
+
+
+class AgendaOccupe(Exception):
+    pass
+
+
+def _lire_etat_agendas():
+    etat = {"derniere": None, "derniere_reussie": None, "changements": [],
+            "signalements": [], "recalculer": False}
+    try:
+        with open(AGENDAS_ETAT, encoding='utf-8') as f:
+            etat.update(json.load(f))
+    except (OSError, ValueError, TypeError):
+        pass
+    return etat
+
+
+def _modifier_etat_agendas(nouveaux=(), **champs):
+    """Ecrit `champs` et ajoute `nouveaux` aux changements pas encore vus."""
+    with _verrou_etat_agendas:
+        avant = _lire_etat_agendas()
+        etat = {**avant, **champs}
+        etat["changements"] = agendas.cumuler(etat["changements"], nouveaux)
+        if etat == avant:
+            return
+        tmp = AGENDAS_ETAT + '.tmp'
+        try:
+            with open(tmp, 'w', encoding='utf-8') as f:
+                json.dump(etat, f, ensure_ascii=False)
+            os.replace(tmp, AGENDAS_ETAT)
+        except OSError as e:
+            print(f"Etat de l'agenda non enregistre : {e}")
+
+
+def _refuser_si_occupe():
+    if plan_runner.etat()["statut"] in _STATUTS_OCCUPES:
+        raise AgendaOccupe("Un calcul ou une validation est en cours ; attendez qu'il finisse.")
+    if _verrou_sync.locked():
+        raise AgendaOccupe("Une synchronisation est en cours ; attendez qu'elle finisse.")
+
+
+def _passer_agenda():
+    """Lit Outlook et ecrit les differences par UN `task import`. Rend le resultat de
+    `agendas.comparer` ; leve ErreurOutlook, HTTPException ou AgendaOccupe."""
+    _refuser_si_occupe()
+    # Sans l'UDA, Taskwarrior importe et filtre sans rien dire, mais de travers.
+    if run_task_command(f'task _get rc.uda.{agendas.UDA}.type').stdout.strip() != 'string':
+        raise HTTPException(status_code=502, detail=(
+            f"L'attribut {agendas.UDA} n'est pas déclaré dans le taskrc : ajouter "
+            f"« uda.{agendas.UDA}.type=string »."))
+    lecture = outlook.lire()
+    # La lecture dure plusieurs secondes : un calcul a pu commencer entre-temps.
+    _refuser_si_occupe()
+    taches = _exporter_json(f'{TASK_LECTURE} {agendas.FILTRE} export')
+    resultat = agendas.comparer(lecture, taches, _horodatage_tw())
+    if resultat["importer"]:
+        _importer_taches(resultat["importer"])
+    return resultat
+
+
+def _passe_memorisee():
+    """Une passe, dont l'issue est gardee dans l'etat. Rend (resultat, erreur).
+    A appeler avec `_verrou_agendas`."""
+    quand = datetime.now().isoformat(timespec='seconds')
+    ferme = False
+    try:
+        resultat = _passer_agenda()
+    except AgendaOccupe:
+        raise
+    except HTTPException as e:
+        erreur = e.detail
+    except outlook.ErreurOutlook as e:
+        erreur, ferme = str(e), isinstance(e, outlook.OutlookFerme)
+    except Exception as e:
+        erreur = f"Erreur inattendue : {e}"
+    else:
+        nouveaux = [c for c in resultat["changements"] if c["genre"] != "close"]
+        _modifier_etat_agendas(
+            nouveaux, derniere={"quand": quand, "succes": True, "message": "",
+                                "outlook_ferme": False},
+            derniere_reussie=quand, signalements=resultat["signalements"],
+            **({"recalculer": True} if nouveaux else {}))
+        return resultat, None
+    _modifier_etat_agendas(derniere={"quand": quand, "succes": False, "message": erreur,
+                                     "outlook_ferme": ferme})
+    return None, erreur
+
+
+def passe_automatique():
+    """Ne leve jamais. Attend la passe en cours ; passe son tour si un calcul, une
+    validation ou une synchro occupe la base."""
+    with _verrou_agendas:
+        try:
+            _passe_memorisee()
+        except AgendaOccupe:
+            pass
+
+
+async def _veiller_agenda():
+    while True:
+        await asyncio.to_thread(passe_automatique)
+        await asyncio.sleep(AGENDA_PERIODE)
+
+
+@app.post("/api/agendas")
+def lire_agenda():
+    """Passe manuelle. 409 si une passe, un calcul, une validation ou une synchro court."""
+    if not _verrou_agendas.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="L'agenda est déjà en cours de lecture.")
+    try:
+        resultat, erreur = _passe_memorisee()
+    except AgendaOccupe as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    finally:
+        _verrou_agendas.release()
+    if erreur:
+        return ResponseModel(success=False, error=erreur)
+    return ResponseModel(success=True, data={
+        "changements": resultat["changements"], "signalements": resultat["signalements"]})
+
+
+@app.get("/api/agendas/etat")
+def etat_agendas():
+    """Derniere lecture, changements pas encore vus, et s'il faut recalculer le plan."""
+    return ResponseModel(success=True, data={**_lire_etat_agendas(), "automatique": AGENDA_AUTO})
+
+
+@app.post("/api/agendas/vu")
+def agendas_vus():
+    """L'utilisateur a lu les changements."""
+    _modifier_etat_agendas(changements=[], recalculer=False)
+    return ResponseModel(success=True)
+
+
 @app.get("/api/config")
 async def get_client_config():
     """Reglages lus par le frontend.
@@ -1156,6 +1307,9 @@ async def complete_task(task_id: str):
 @app.delete("/api/task/{task_id}/delete")
 async def delete_task(task_id: str):
     """Delete a task"""
+    if any(agendas.est_verrouillee(t) for t in _exporter(task_id)):
+        refus = agendas.message_verrou(["la suppression"])
+        return ResponseModel(success=False, message=refus, error=refus)
     result = run_task_command(f'task rc.confirmation=off {task_id} delete')
     return ResponseModel(
         success=result.success,
@@ -1168,46 +1322,36 @@ async def modify_task(task_id: str, task_data: TaskModify):
     """Modify a task"""
     modifications = []
 
-    if task_data.description and task_data.description.strip():
-        # L'editeur renvoie toujours la description, meme inchangee. La passer
-        # en argument a task.exe echoue des qu'elle contient du non-ASCII
-        # ("12°") : on ne la renvoie que si elle a reellement change.
-        description_actuelle = None
-        export_desc = run_task_command(f'task {task_id} export')
-        if export_desc.success and export_desc.stdout.strip():
-            try:
-                existante = json.loads(export_desc.stdout)
-                if existante:
-                    description_actuelle = existante[0].get('description')
-            except (json.JSONDecodeError, IndexError):
-                pass
-        if task_data.description != description_actuelle:
-            modifications.append(f'description:"{task_data.description}"')
-
     if task_data.tags is not None:
         verifier_tags(task_data.tags)
 
-        # `task modify -TAGS` est un NO-OP sous Taskwarrior 3.5 : on calcule
-        # donc le diff entre les tags actuels (export) et les tags demandes,
-        # et on ajoute un -t par tag retire et un +t par tag ajoute a la
-        # meme commande modify (voir plus bas).
-        tags_actuels = []
-        export_tags = run_task_command(f'task {task_id} export')
-        if export_tags.success and export_tags.stdout.strip():
-            try:
-                tache_existante = json.loads(export_tags.stdout)
-                if tache_existante:
-                    tags_actuels = tache_existante[0].get('tags') or []
-            except (json.JSONDecodeError, IndexError):
-                tags_actuels = []
+    # Une seule lecture de la tache, pour ce qui depend de son etat actuel.
+    champs = {c: getattr(task_data, c) for c in ('scheduled', 'estTime')
+              if getattr(task_data, c) is not None}
+    if task_data.description and task_data.description.strip():
+        champs['description'] = task_data.description
+    if task_data.tags is not None:
+        champs['tags'] = cleaned_tags(task_data.tags) or []
+    actuelles = _exporter(task_id) if champs else []
 
-        tags_demandes = cleaned_tags(task_data.tags) or []
-        for tag in tags_actuels:
-            if tag not in tags_demandes:
-                modifications.append(f'-{tag}')
-        for tag in tags_demandes:
-            if tag not in tags_actuels:
-                modifications.append(f'+{tag}')
+    for tache in actuelles:
+        refus = agendas.refus_de_modification(tache, {**tache, **champs})
+        if refus:
+            return ResponseModel(success=False, message=refus, error=refus)
+    actuelle = actuelles[0] if actuelles else {}
+
+    # L'editeur renvoie toujours la description, meme inchangee. La passer en
+    # argument a task.exe echoue des qu'elle contient du non-ASCII ("12°") : on
+    # ne la renvoie que si elle a reellement change.
+    if 'description' in champs and champs['description'] != actuelle.get('description'):
+        modifications.append(f'description:"{champs["description"]}"')
+
+    if 'tags' in champs:
+        # `task modify -TAGS` est un NO-OP sous Taskwarrior 3.5 : on ecrit le diff,
+        # un -t par tag retire et un +t par tag ajoute, dans la meme commande.
+        tags_actuels = actuelle.get('tags') or []
+        modifications += [f'-{t}' for t in tags_actuels if t not in champs['tags']]
+        modifications += [f'+{t}' for t in champs['tags'] if t not in tags_actuels]
 
     if task_data.due is not None:
         if task_data.due:
@@ -1386,6 +1530,9 @@ async def figer_task(task_id: str, corps: TaskFiger):
 
     if not DATE_COMPACTE_RE.fullmatch(corps.scheduled):
         raise HTTPException(status_code=400, detail="Date de début invalide : format attendu AAAAMMJJTHHMMSSZ")
+
+    if any(agendas.est_verrouillee(t) for t in _exporter(task_id)):
+        raise HTTPException(status_code=409, detail=agendas.message_verrou(["la date"]))
 
     result = run_task_command(f'task {task_id} modify +fixed scheduled:{corps.scheduled}')
 
@@ -1569,13 +1716,19 @@ def _importer_objectif(existante, corps):
 
 def _importer_tache(tache):
     """Un `task import` sur un fichier UTF-8 ; rend la tache relue. 502 si refuse."""
+    _importer_taches([tache])
+    relue = _exporter(tache["uuid"])
+    return relue[0] if relue else tache
 
+
+def _importer_taches(taches):
+    """UN `task import` sur un fichier UTF-8. 502 si refuse."""
     chemin = None
     try:
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".json", encoding="utf-8", delete=False
         ) as handle:
-            json.dump([tache], handle, ensure_ascii=False)
+            json.dump(taches, handle, ensure_ascii=False)
             chemin = handle.name
         resultat = run_task_command(f'task import "{chemin}"')
     finally:
@@ -1586,9 +1739,6 @@ def _importer_tache(tache):
                 pass
     if not resultat.success:
         raise HTTPException(status_code=502, detail=f"Erreur Taskwarrior : {resultat.stderr}")
-
-    relue = _exporter(tache["uuid"])
-    return relue[0] if relue else tache
 
 
 @app.get("/api/goals")

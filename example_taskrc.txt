@@ -24,6 +24,9 @@ uda.estTime.type=duration
 uda.estTime.label=estimateTime
 uda.assignee.type=string
 uda.assignee.label=Assignee
+# Reunion de l'agenda Outlook : posee par agendas.py, jamais a la main
+uda.agendaId.type=string
+uda.agendaId.label=Agenda
 
 context.pro.read=+pro
 context.pro.write=+pro

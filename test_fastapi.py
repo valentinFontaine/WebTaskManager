@@ -603,7 +603,8 @@ class TestIntegration:
             CommandResult(success=True, stdout="Task modified", stderr="", returncode=0),  # Modify
             CommandResult(success=True, stdout='[{"id": 1, "description": "Modified workflow", "status": "pending"}]', stderr="", returncode=0),  # Export
             
-            # Delete task
+            # Delete task (lecture d'abord : une reunion de l'agenda ne se supprime pas)
+            CommandResult(success=True, stdout='[{"id": 1, "description": "Modified workflow", "status": "pending"}]', stderr="", returncode=0),
             CommandResult(success=True, stdout="Task deleted", stderr="", returncode=0)
         ]
         

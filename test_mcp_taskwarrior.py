@@ -640,3 +640,46 @@ class TestObjectifs:
             'texte': 'goal: nature=frequency target=15 tolerance=20%'})
         mcp_tw.appliquer_lot(base_objectif, etat, lot)
         assert objectifs.lire_fiche(par_desc(base_objectif, 'Lire 12 livres'))['cible'] == 15
+
+
+# ---------------------------------------------------------------- reunions d'agenda
+
+class TestReunionVerrouillee:
+    """Une tache portant `agendaId` : date, duree, titre, +fixed et +meeting sont a Outlook."""
+
+    @pytest.fixture
+    def reunion(self, base, tmp_path):
+        with open(base, 'a', encoding='utf-8') as f:
+            f.write('uda.agendaId.type=string\n')
+        fichier = tmp_path / 'reunion.json'
+        fichier.write_text(json.dumps([{
+            'uuid': '0f0f0f0f-1111-4222-8333-444444444444', 'description': 'Point',
+            'status': 'pending', 'entry': '20261228T080000Z', 'scheduled': utc(2027, 1, 5),
+            'estTime': 'PT45M', 'tags': ['fixed', 'meeting', 'pro'],
+            'agendaId': 'outlook:AB'}]), encoding='utf-8')
+        code, _ = task_brut(base, 'import', str(fichier))
+        assert code == 0
+        return par_desc(base, 'Point')['uuid']
+
+    @pytest.mark.parametrize('champs', [
+        {'scheduled': '2027-01-06'}, {'scheduled': None}, {'estTime': '2h'},
+        {'description': 'Autre'}, {'tags': ['pro']}, {'tags_retrait': ['fixed']}])
+    def test_modifier_refuse(self, base, etat, reunion, champs):
+        resume = proposer(base, etat, dict({'op': 'modifier', 'uuid': reunion}, **champs))
+        assert 'Outlook' in resume and 'Lot non figé' in resume
+
+    def test_decouper_refuse(self, base, etat, reunion):
+        assert 'Outlook' in proposer(base, etat, {
+            'op': 'decouper', 'uuid': reunion,
+            'sous_taches': [{'description': 'a', 'estTime': '10min'},
+                            {'description': 'b', 'estTime': '10min'}]})
+
+    def test_le_reste_passe(self, base, etat, reunion):
+        resume = proposer(base, etat,
+                          {'op': 'modifier', 'uuid': reunion, 'project': 'NPD.Heliside',
+                           'estTime': '45min', 'tags_ajout': ['quick']},
+                          {'op': 'annoter', 'uuid': reunion, 'texte': 'salle 2'})
+        assert 'Outlook' not in resume
+        mcp_tw.appliquer_lot(base, etat, id_du_lot(resume))
+        t = par_desc(base, 'Point')
+        assert t['project'] == 'NPD.Heliside' and t['agendaId'] == 'outlook:AB'

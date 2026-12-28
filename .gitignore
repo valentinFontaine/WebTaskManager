@@ -75,3 +75,6 @@ plan.json
 
 # Derniere tentative de synchro (etat local)
 sync-etat.json
+
+# Derniere lecture de l'agenda Outlook (etat local)
+agendas-etat.json

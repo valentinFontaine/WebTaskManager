@@ -14,7 +14,7 @@ Les autres tags (personnes, services, thèmes) sont descriptifs : voir « Tags d
 | `+nosplit` | un seul bloc, pas de fractionnement | diagnostic si plus long que le plus grand créneau disponible |
 | `+fixed` | début imposé : le `scheduled` courant est un fait | le planificateur ne le déplace pas. Posé par WebTaskManager quand on déplace un bloc dans le calendrier (`POST /api/task/{uuid}/figer`) et par l'import des réunions |
 | `+asap` | exception au « au plus tard » | traité par une échéance artificielle proche |
-| `+meeting` | réunion, importée de l'agenda ou saisie à la main | importée de l'agenda : `+meeting +fixed` avec `scheduled` (design.md, décision du 23/09/2026). Saisie sans `scheduled` : à planifier plus tard |
+| `+meeting` | réunion, importée de l'agenda ou saisie à la main | importée de l'agenda Outlook (`agendas.py`) : `+meeting +fixed` avec `scheduled` et l'UDA `agendaId` ; date, durée, titre, suppression et ces deux tags se changent alors dans Outlook seulement. Saisie sans `scheduled` : à planifier plus tard |
 
 Détail du modèle : `TaskWarriorPlanner/openspec/changes/ordonnanceur-par-contraintes/design.md`
 (rédigé avant le renommage : il emploie encore `fige`, `externe`, `insecable`).
