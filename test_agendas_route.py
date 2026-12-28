@@ -180,7 +180,23 @@ class TestEtat:
     def test_avant_toute_passe(self, poste):
         poste()
         assert etat() == {"derniere": None, "derniere_reussie": None, "changements": [],
-                          "signalements": [], "recalculer": False, "automatique": False}
+                          "signalements": [], "provisoires": [], "recalculer": False,
+                          "automatique": False}
+
+    def test_provisoires_de_la_derniere_lecture_reussie(self, poste):
+        faux = poste(evt(occupation=1), evt(id="CD", jours=3))
+        client.post("/api/agendas")
+        [prov] = [t for t in faux.imports[0] if t["agendaId"] == "outlook:AB"]
+        assert etat()["provisoires"] == [prov["uuid"]]
+
+        def ferme():
+            raise outlook.OutlookFerme("Outlook est fermé.")
+        poste(lire=ferme)
+        client.post("/api/agendas")
+        assert etat()["provisoires"] == [prov["uuid"]]
+        poste(evt(), taches=[dict(prov)])
+        client.post("/api/agendas")
+        assert etat()["provisoires"] == []
 
     def test_les_changements_restent_jusqu_a_etre_vus(self, poste):
         """Une passe sans nouveaute, 10 min plus tard, ne doit pas les effacer."""

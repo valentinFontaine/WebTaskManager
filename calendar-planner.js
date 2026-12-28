@@ -48,6 +48,8 @@ let currentFilter = {
 
 // Identifiant du calendrier TOAST UI reserve aux blocs hors filtre.
 const CAL_HORS_FILTRE = 'hors-filtre';
+// Reunions d'Outlook (taches a `agendaId`) : visibles, jamais modifiables ici.
+const CAL_REUNION = 'reunion';
 
 /**
  * Plan calcule par l'ordonnanceur (lot 9, ordonnanceur-par-contraintes).
@@ -485,6 +487,7 @@ async function interrogerEtatPlan() {
                 if (planARetardsAffichables(planCourant)) {
                     ouvrirModaleRetard();
                 }
+                AgendaOutlook.calculTermine();
             }
             processTasksForCalendar();
         } else if (etat.statut === 'echec') {
@@ -592,6 +595,7 @@ async function lancerCalculPlan(perimetre) {
     calculEnCours = true;
     mettreAJourEtatBoutonValider();
     afficherEtatPlan('Lancement du calcul...');
+    AgendaOutlook.calculLance();
     try {
         const reponse = await fetch('/api/plan/calculer', {
             method: 'POST',
@@ -710,6 +714,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // Initialiser taskCardManager avec le gestionnaire d'actions pour calendar-planner
     taskCardManager = new TaskCardManager(new CalendarTaskActionHandler());
     initializeCalendar();
+    AgendaOutlook.initialiser({
+        recharger: loadTasks,
+        redessiner: () => { if (allTasks.length) processTasksForCalendar(); },
+        recalculer: () => { if (!calculEnCours) lancerCalculPlan(); },
+    });
     setupEventListeners();
     // Les templates de cartes arrivent par fetch : sans cette attente, le premier
     // rendu tombe avant eux. Meme contrat que dans main.js.
@@ -787,7 +796,24 @@ function initializeCalendar() {
                 if (estCalendrierDePlan(event.calendarId)) {
                     return gabaritBlocPlan(event);
                 }
+                if (event.calendarId === CAL_REUNION) {
+                    const provisoire = AgendaOutlook.estProvisoire(event.id);
+                    return `<div class="bloc-reunion${provisoire ? ' bloc-reunion--provisoire' : ''}">`
+                         + `🔒 ${echapperHtml(event.title)}${provisoire ? ' (provisoire)' : ''}</div>`;
+                }
                 return `<div class="calendar-event-title">${echapperHtml(event.title)}</div>`;
+            },
+            // Pour les autres evenements, ce que TOAST UI rend par defaut.
+            popupDetailTitle(event) {
+                return event.calendarId === CAL_REUNION
+                    ? '🔒 ' + echapperHtml(event.title) : event.title;
+            },
+            popupDetailBody(event) {
+                if (event.calendarId !== CAL_REUNION) return event.body;
+                return '<p>Vient d\'Outlook. La date, la durée et le titre se changent dans Outlook.</p>'
+                     + '<p>Modifiables ici : projet, tags, dépendances, notes.</p>'
+                     + '<button type="button" class="btn btn-secondary reunion-modifier">'
+                     + 'Modifier ces champs</button>';
             },
             allday(event) {
                 // Les blocs agreges (precision "jour") et externes du plan
@@ -812,6 +838,12 @@ function initializeCalendar() {
                 name: 'Planifie',
                 backgroundColor: '#28a745',
                 borderColor: '#1e7e34',
+            },
+            {
+                id: CAL_REUNION,
+                name: 'Réunion Outlook',
+                backgroundColor: '#e4e7ea',
+                borderColor: '#495057',
             },
             {
                 id: CAL_HORS_FILTRE,
@@ -1050,7 +1082,8 @@ let evenementDetaille = null;
  */
 function ouvrirEditeurDepuisDetail(e) {
     const bouton = e.target.closest
-        && e.target.closest('.toastui-calendar-detail-container .toastui-calendar-edit-button');
+        && e.target.closest('.toastui-calendar-detail-container .toastui-calendar-edit-button, '
+            + '.toastui-calendar-detail-container .reunion-modifier');
     if (!bouton || !evenementDetaille) return;
     e.preventDefault();
     e.stopPropagation();
@@ -1293,6 +1326,7 @@ async function deplacerBlocPlan(event, changes) {
  * Fonction pour gérer l'événement beforeUpdateEvent
  */
 async function handleBeforeUpdateEvent({ event, changes }) {
+    if (event.calendarId === CAL_REUNION) return;
     // Un bloc de plan (contraint/opportuniste/externe) ne passe jamais par le
     // chemin TaskWarrior existant (PUT /modify, qui efface les tags) : il est
     // toujours delegue a deplacerBlocPlan, y compris quand il n'y a rien a
@@ -1373,6 +1407,7 @@ async function handleBeforeUpdateEvent({ event, changes }) {
  * Supprime la date planifiée d'une tâche au lieu de la supprimer complètement
  */
 async function handleBeforeDeleteEvent(event) {
+    if (event.calendarId === CAL_REUNION) return;
     // Only handle TaskWarrior tasks (not toast_ prefixed IDs)
     if (event.id && !event.id.startsWith('toast_')) {
         console.log('Handling delete event for task:', event.id);
@@ -1491,8 +1526,12 @@ function processTasksForCalendar() {
     const scheduledTasks = [];
     unplannedTasks = [];
 
+    const reunions = new Set();
     allTasks.forEach(task => {
-        if (task.scheduled) {
+        if (task.agendaId) reunions.add(task.uuid);
+        if (task.agendaId && task.status === 'deleted') {
+            // Annulee dans Outlook : /api/tasks/planned la rend encore.
+        } else if (task.scheduled) {
             scheduledTasks.push(task);
         } else {
             unplannedTasks.push(task);
@@ -1524,8 +1563,10 @@ function processTasksForCalendar() {
     // Le plan (lot 9) est independant des taches Taskwarrior deja planifiees :
     // il vient s'ajouter, jamais remplacer. `planEvents` est vide tant qu'aucun
     // plan valide n'a ete charge -- degradation propre par simple absence.
-    if (planEvents.length > 0) {
-        calendar.createEvents(planEvents);
+    // Sauf pour une reunion : la tache suit Outlook, le plan peut etre plus vieux.
+    const blocs = planEvents.filter(e => !reunions.has(e.raw && e.raw.uuid));
+    if (blocs.length > 0) {
+        calendar.createEvents(blocs);
     }
 
     // Mettre à jour l'affichage
@@ -1586,6 +1627,19 @@ function createCalendarEvent(task, scheduledDate, dansLeFiltre = true) {
             end: end,
             isReadOnly: true,
             raw: { uuid: task.uuid }
+        };
+    }
+
+    if (task.agendaId) {
+        return {
+            id: task.uuid,
+            calendarId: CAL_REUNION,
+            title: task.description,
+            body: ' ', // sans corps, TOAST UI n'appelle pas popupDetailBody
+            start: start,
+            end: end,
+            isReadOnly: true,
+            raw: task
         };
     }
 
@@ -1746,6 +1800,7 @@ function afficherAReplanifier() {
         return (!t.status || t.status === 'pending')
             && prevue && prevue < debut
             && !(t.tags || []).includes('goal')
+            && !t.agendaId // une reunion passee ne se replanifie pas
             && !(attente && attente > maintenant)
             && passeProjetEtTags(t);
     }).sort((a, b) => dateTaskwarrior(a.scheduled) - dateTaskwarrior(b.scheduled));

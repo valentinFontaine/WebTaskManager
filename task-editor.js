@@ -306,7 +306,26 @@ class TaskEditor {
         this.afficherPuces();
     }
 
+    /** Reunion d'Outlook (`agendaId`) : date, duree, titre et tags `fixed`/`meeting`
+     * appartiennent a Outlook. Le serveur les refuserait ; autant ne pas les proposer. */
+    verrouillerAgenda(tache) {
+        this.verrouAgenda = !!(tache && tache.agendaId);
+        const form = this.modal.querySelector('#task-editor-form');
+        if (!form) return;
+        ['description', 'duration', 'scheduled'].forEach(nom => {
+            const champ = form.querySelector('#task-editor-' + nom);
+            if (champ) champ.disabled = this.verrouAgenda;
+        });
+        const note = form.querySelector('.task-editor-agenda');
+        if (note) note.hidden = !this.verrouAgenda;
+    }
+
+    tagTenu(tag) {
+        return !!this.verrouAgenda && ['fixed', 'meeting'].includes(tag);
+    }
+
     retirerTag(tag) {
+        if (this.tagTenu(tag)) return;
         this.tags = this.tags.filter(t => t !== tag);
         this.afficherPuces();
     }
@@ -331,7 +350,8 @@ class TaskEditor {
             retirer.textContent = '×';
             retirer.setAttribute('aria-label', `Retirer ${tag}`);
             retirer.addEventListener('click', () => this.retirerTag(tag));
-            puce.append(nom, retirer);
+            puce.append(nom);
+            if (!this.tagTenu(tag)) puce.append(retirer);
             conteneur.appendChild(puce);
         });
         this.afficherSuggestions();
@@ -513,6 +533,8 @@ class TaskEditor {
         const form = this.modal.querySelector('#task-editor-form');
         if (!form) return;
         
+        this.verrouillerAgenda(task); // avant les puces, qui en dependent
+
         // Champs de base
         const descField = form.querySelector('#task-editor-description');
         const priorityField = form.querySelector('#task-editor-priority');
@@ -547,6 +569,7 @@ class TaskEditor {
     clearForm() {
         const form = this.modal.querySelector('#task-editor-form');
         if (form) form.reset();
+        this.verrouillerAgenda(null);
         this.tags = [];
         this.suggestionActive = -1;
         this.afficherPuces();
@@ -613,6 +636,9 @@ class TaskEditor {
     async saveTask(taskData, isEdit) {
         try {
             const taskDataForAPI = this.prepareTaskDataForAPI(taskData, isEdit);
+            if (this.verrouAgenda) {
+                ['description', 'estTime', 'scheduled'].forEach(c => delete taskDataForAPI[c]);
+            }
             const endpoint = isEdit ? `/api/task/${taskData.uuid}/modify` : '/api/task/add';
             const method = isEdit ? 'PUT' : 'POST';
             

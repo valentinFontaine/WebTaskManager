@@ -276,6 +276,23 @@ class TaskCardManager {
             descriptionSlot.textContent = task.description;
         }
 
+        // Reunion d'Outlook : elle se supprime dans Outlook, le serveur refuserait.
+        if (task.agendaId) {
+            if (descriptionSlot) descriptionSlot.textContent = '🔒 ' + task.description;
+            const racine = card.matches('.task-card') ? card : card.querySelector('.task-card');
+            if (racine) racine.classList.add('task-card--reunion');
+            const meta = card.querySelector('.task-meta');
+            if (meta) {
+                const origine = document.createElement('span');
+                origine.className = 'task-meta-item task-origine';
+                origine.textContent = 'Outlook';
+                meta.prepend(origine);
+            }
+            card.querySelectorAll('[data-task-action="delete"]').forEach(b => {
+                b.style.display = 'none';
+            });
+        }
+
         // Durée
         const duration = this.parseEstTime(task.estTime);
         const durationText = duration ? this.formatDuration(duration) : 'Non estimé';

@@ -234,3 +234,11 @@
         flex-direction: column;
     }
 }
+
+.task-editor-agenda {
+    margin: 0 0 0.75rem;
+    padding: 0.5rem 0.75rem;
+    background: #e4e7ea;
+    border-left: 4px solid #495057;
+    color: #212529;
+}

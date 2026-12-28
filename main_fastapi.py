@@ -738,6 +738,7 @@ def construire_graphe(taches, projet):
             "externe": "external" in tags,
             "fige": "fixed" in tags,
             "dans_projet": uuid in uuids_projet,
+            "reunion": bool(t.get("agendaId")),
         })
     noeuds.sort(key=lambda n: ((n["project"] or "").lower(), (n["description"] or "").lower()))
 
@@ -1107,7 +1108,7 @@ class AgendaOccupe(Exception):
 
 def _lire_etat_agendas():
     etat = {"derniere": None, "derniere_reussie": None, "changements": [],
-            "signalements": [], "recalculer": False}
+            "signalements": [], "provisoires": [], "recalculer": False}
     try:
         with open(AGENDAS_ETAT, encoding='utf-8') as f:
             etat.update(json.load(f))
@@ -1180,6 +1181,7 @@ def _passe_memorisee():
             nouveaux, derniere={"quand": quand, "succes": True, "message": "",
                                 "outlook_ferme": False},
             derniere_reussie=quand, signalements=resultat["signalements"],
+            provisoires=resultat["provisoires"],
             **({"recalculer": True} if nouveaux else {}))
         return resultat, None
     _modifier_etat_agendas(derniere={"quand": quand, "succes": False, "message": erreur,

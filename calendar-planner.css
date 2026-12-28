@@ -1092,3 +1092,71 @@ body {
 .a-replanifier h3 { font-size: 1rem; margin-bottom: 0.5rem; }
 .a-replanifier-liste { overflow-y: auto; min-height: 0; }
 .replanifier-date { font-size: 0.8rem; color: #8a5a00; }
+
+/* Reunions d'Outlook et etat de leur lecture (agenda-outlook.js). */
+.bloc-reunion {
+    position: absolute;
+    inset: 0;
+    padding: 2px 5px;
+    overflow: hidden;
+    border: 1px solid #868e96;
+    border-left: 0;
+    color: #212529;
+}
+
+.bloc-reunion--provisoire {
+    border-style: dashed;
+}
+
+#agenda-etat {
+    align-self: center;
+    font-size: 0.85rem;
+}
+
+#agenda-etat::before {
+    content: '';
+    display: inline-block;
+    width: 0.6em;
+    height: 0.6em;
+    margin-right: 0.4em;
+    border-radius: 50%;
+    background: #adb5bd;
+}
+
+#agenda-etat[data-niveau="ok"]::before { background: #28a745; }
+#agenda-etat[data-niveau="ferme"]::before { background: #ff8f00; }
+#agenda-etat[data-niveau="echec"]::before { background: #dc3545; }
+
+#agenda-bandeau {
+    padding: 0.6rem 1rem;
+    margin-bottom: 0.75rem;
+    background: #fff8e1;
+    border: 1px solid #ffca28;
+    border-radius: 6px;
+    color: #212529;
+}
+
+.agenda-bandeau-ligne {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.agenda-bandeau-ligne > span {
+    flex: 1 1 20rem;
+}
+
+/* .btn-secondary est en blanc, fait pour l'en-tete bleu : illisible sur le bandeau. */
+#agenda-bandeau .btn-secondary {
+    color: #333;
+}
+
+#agenda-recalculer-btn[hidden] {
+    display: none;
+}
+
+#agenda-detail {
+    margin: 0.5rem 0 0;
+    padding-left: 1.2rem;
+}

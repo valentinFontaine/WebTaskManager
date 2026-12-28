@@ -100,7 +100,9 @@
                 const wait = dateTW(t.wait);
                 if (wait && wait.getTime() > maintenant.getTime()) continue;
                 const sch = dateTW(t.scheduled), due = dateTW(t.due);
-                if (sch && sch.getTime() < debut.getTime()) glissees++;
+                if (sch && sch.getTime() < debut.getTime()) {
+                    if (!t.agendaId) glissees++; // une reunion passee ne se replanifie pas
+                }
                 else if (sch && sch.getTime() <= fin.getTime()) jour.push(t);
                 else if (due && due.getTime() <= fin.getTime()) jour.push(t);
             }

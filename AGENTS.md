@@ -212,7 +212,7 @@ Tout passe par `run_task_command()` (`main_fastapi.py`), qui appelle
 | `task add …` ×n, puis `task rc.confirmation=off <uuid> modify +milestone estTime:30min depends:…` | `POST /api/task/{uuid}/split` (`decoupage.py`) |
 | `task status:pending export` puis `task <jalon> done` | `POST /api/task/{id}/done` (clôture des jalons) |
 | `task sync` (via `wtm.synchro`, forward adb) ; lecture seule via `wtm.etat_synchro` | `POST /api/sync`, `GET /api/sync/etat` |
-| `task _get rc.uda.agendaId.type`, `task "(agendaId.any: or …)" export`, un `task import <fichier UTF-8>` | `POST /api/agendas` et passe automatique (démarrage, 10 min, avant un calcul) si `WTM_AGENDA=1` : réunions Outlook → tâches `+meeting +fixed` (`agendas.py`, `outlook.py`). Une tâche portant `agendaId` refuse tout changement de date, durée, titre, et la suppression (API et MCP) |
+| `task _get rc.uda.agendaId.type`, `task "(agendaId.any: or …)" export`, un `task import <fichier UTF-8>` | `POST /api/agendas` et passe automatique (démarrage, 10 min, avant un calcul) si `WTM_AGENDA=1` : réunions Outlook → tâches `+meeting +fixed` (`agendas.py`, `outlook.py`). Écran : `agenda-outlook.js`, `reunions.js`. Une tâche portant `agendaId` refuse tout changement de date, durée, titre, et la suppression (API et MCP) |
 | `task export`, `task import <fichier UTF-8>`, `task rc.confirmation=off <uuid> delete` (annulation d'une création seulement) | serveur MCP `tools/mcp_taskwarrior.py` (lots proposés, appliqués, annulés ; base fixée par `WTM_MCP_TASKRC`, état hors de la base dans `WTM_MCP_ETAT`). Spec : `openspec/changes/serveur-mcp-taskwarrior/` |
 
 **UDA requis dans le `taskrc`** (définition de référence : `example_taskrc.txt`) :

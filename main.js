@@ -281,7 +281,12 @@ class TaskWarriorUI {
 
         this.lireFiltres();
         
-        const filteredTasks = this.getFilteredTasks();
+        const retenues = this.getFilteredTasks();
+        const filteredTasks = Reunions.filtrer(retenues);
+        this.majBoutonReunions = this.majBoutonReunions || Reunions.bouton(
+            document.querySelector('.view-toggles'), () => this.renderTasks(),
+            'btn btn-toggle-filter');
+        this.majBoutonReunions(retenues.filter(Reunions.estReunion).length);
 
         // Le compteur de la barre nav : `filtre/total` des que le filtrage
         // client retire quelque chose, `total` sinon.

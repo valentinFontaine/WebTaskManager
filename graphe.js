@@ -233,7 +233,7 @@
             // dimensionne la boite au rendu, un bouton ajoute apres coup hors
             // de cette place serait rogne par le foreignObject.
             const actions = n.dans_projet ? "<span class='graphe-actions'></span>" : '';
-            lignes.push(`${idNoeud(n.uuid)}["${echapperLabel(n.description)}${actions}"]`);
+            lignes.push(`${idNoeud(n.uuid)}["${n.reunion ? '🔒 ' : ''}${echapperLabel(n.description)}${actions}"]`);
         }
         for (const enfant of noeudArbre.enfants.values()) {
             emettreArbre(enfant, parProjet, lignes, cadres, false, sansCadre);
@@ -310,6 +310,7 @@
             g.setAttribute('data-uuid', n.uuid);
             if (n.externe) g.classList.add('externe');
             if (n.fige) g.classList.add('fige');
+            if (n.reunion) g.classList.add('reunion');
             if (!n.dans_projet) g.classList.add('hors-projet');
             if (!n.estTime) g.classList.add('sans-duree');
             if (n.dans_projet) ajouterBoutonsNoeud(g, n.uuid);
@@ -367,8 +368,12 @@
         boutonModifier().hidden = cache;
         // Meme regle pour Supprimer (cf. tests/graphe-supprimer.spec.js)
         // et Decouper (tests/graphe-decouper.spec.js).
-        boutonSupprimer().hidden = cache;
-        elt('graphe-decouper').hidden = cache;
+        // Ni l'un ni l'autre pour une reunion : son existence et sa duree
+        // appartiennent a Outlook.
+        const [uuid] = liaison.selectionnes;
+        const reunion = Reunions.estReunion(noeudsCourants.get(uuid));
+        boutonSupprimer().hidden = cache || reunion;
+        elt('graphe-decouper').hidden = cache || reunion;
     }
 
     // Remise a zero de l'etat d'edition des dependances, appelee a chaque
@@ -1086,10 +1091,17 @@
     // Derniere reponse du serveur ({ projets, noeuds, aretes }), pour
     // redessiner sans appel quand seul le filtre de la nav change.
     let derniereReponse = null;
+    let majBoutonReunions = null;
 
     function redessiner() {
         if (!derniereReponse) return;
-        const { noeuds, aretes } = appliquerFiltreNav(derniereReponse.noeuds, derniereReponse.aretes);
+        const retenus = appliquerFiltreNav(derniereReponse.noeuds, derniereReponse.aretes);
+        majBoutonReunions = majBoutonReunions || Reunions.bouton(
+            document.querySelector('.graphe-toolbar'), redessiner);
+        majBoutonReunions(retenus.noeuds.filter(Reunions.estReunion).length);
+        const noeuds = Reunions.filtrer(retenus.noeuds);
+        const uuids = new Set(noeuds.map(n => n.uuid));
+        const aretes = retenus.aretes.filter(a => uuids.has(a.de) && uuids.has(a.vers));
         return dessiner(racinesDe(derniereReponse.projets), noeuds, aretes);
     }
 

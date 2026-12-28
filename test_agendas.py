@@ -249,3 +249,29 @@ class TestLectureDouteuse:
 def test_est_verrouillee():
     assert agendas.est_verrouillee({"agendaId": "outlook:AB"})
     assert not agendas.est_verrouillee({"tags": ["meeting", "fixed"]})
+
+
+class TestProvisoires:
+    """`provisoires` : uuid des reunions a l'agenda, provisoires ou sans reponse ferme.
+    Refait a chaque lecture, hors de Taskwarrior : ce n'est jamais une ecriture."""
+
+    @pytest.mark.parametrize("champs", [{"occupation": 1}, {"reponse": 2}],
+                             ids=["occupe provisoire", "reponse provisoire"])
+    def test_nouvelle_puis_connue(self, champs):
+        e = evt(**champs)
+        r = comparer(lecture(e, evt(id="CD")))
+        assert r["provisoires"] == [t["uuid"] for t in r["importer"]
+                                    if t["agendaId"] == "outlook:AB"]
+        t = importee(e)
+        r = comparer(lecture(e), [t])
+        assert r["provisoires"] == [t["uuid"]] and r["importer"] == []
+
+    def test_ferme(self):
+        assert comparer(lecture(evt()))["provisoires"] == []
+
+    def test_provisoire_refusee_terminee_ou_passee(self):
+        e = evt(occupation=1)
+        assert comparer(lecture(evt(occupation=1, reponse=4)))["provisoires"] == []
+        assert comparer(lecture(e), [importee(e, status="completed")])["provisoires"] == []
+        assert comparer(lecture(e), [importee(e)],
+                        maintenant="20270106T080000Z")["provisoires"] == []

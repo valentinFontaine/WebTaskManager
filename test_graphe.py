@@ -302,6 +302,18 @@ class TestGrapheAretes:
 class TestGrapheFormeDesNoeuds:
     """Champs attendus sur un noeud, tels quels ou null."""
 
+
+    @patch("main_fastapi.run_task_command")
+    def test_reunion_de_l_agenda(self, mock_command):
+        taches = _taches_pending()
+        taches[0]["agendaId"] = "outlook:AB"
+        _mock_export(mock_command, taches)
+
+        data = client.get("/api/graphe", params={"projet": "NPD.Orion"}).json()
+
+        assert _noeud(data, "u1")["reunion"] is True
+        assert _noeud(data, "u3")["reunion"] is False
+
     @patch("main_fastapi.run_task_command")
     def test_champs_noeud_dans_projet(self, mock_command):
         _mock_export(mock_command, _taches_pending())

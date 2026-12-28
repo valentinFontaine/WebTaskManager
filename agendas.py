@@ -142,20 +142,25 @@ def cumuler(anciens, nouveaux):
 
 
 def comparer(lecture, taches, maintenant):
-    """Rend {importer, changements, signalements}.
+    """Rend {importer, changements, signalements, provisoires}.
 
     `importer` : objets complets pour UN `task import`, donc tout ou rien. Une
     lecture douteuse (vide, incomplete) ne fait jamais disparaitre une reunion ;
-    une annulation explicite, si.
+    une annulation explicite, si. `provisoires` : uuid des reunions a venir encore
+    provisoires ; pour l'affichage seulement, jamais ecrit dans Taskwarrior.
     """
     a_present = _instant(maintenant)
-    importer, changements, signalements = [], [], []
+    importer, changements, signalements, provisoires = [], [], [], []
 
     def noter(genre, tache, **details):
         importer.append(tache)
         changements.append(dict({"genre": genre, "uuid": tache["uuid"],
                                  "titre": tache["description"],
                                  "debut": tache.get("scheduled")}, **details))
+
+    def noter_provisoire(uuid, evenement):
+        if evenement.get("occupation") == 1 or evenement.get("reponse") == 2:
+            provisoires.append(uuid)
 
     presents, sans_identite = {}, 0
     for evenement in lecture["evenements"]:
@@ -197,6 +202,8 @@ def comparer(lecture, taches, maintenant):
                 retirer(tache)
         elif ouverte:
             alignee, differents = _aligner(tache, evenement)
+            if fin > a_present:
+                noter_provisoire(tache["uuid"], evenement)
             if fin <= a_present:
                 noter("close", dict(alignee, status="completed", end=evenement["fin"]))
             elif "scheduled" in differents:
@@ -207,12 +214,15 @@ def comparer(lecture, taches, maintenant):
         elif not proche:
             continue
         elif tache is None:
-            noter("ajoutee", dict(_champs(evenement), uuid=str(_uuid.uuid5(_ESPACE, cle)),
+            nouvel_uuid = str(_uuid.uuid5(_ESPACE, cle))
+            noter_provisoire(nouvel_uuid, evenement)
+            noter("ajoutee", dict(_champs(evenement), uuid=nouvel_uuid,
                                   status="pending", entry=maintenant, tags=list(TAGS),
                                   **{UDA: cle}))
         elif tache.get("status") == "deleted":
             alignee, _ = _aligner(tache, evenement)
             alignee.pop("end", None)
+            noter_provisoire(tache["uuid"], evenement)
             noter("ajoutee", dict(alignee, status="pending"))
         # Terminee a la main : on ne la recree pas.
 
@@ -226,4 +236,5 @@ def comparer(lecture, taches, maintenant):
         elif not douteuse:
             retirer(tache)
 
-    return {"importer": importer, "changements": changements, "signalements": signalements}
+    return {"importer": importer, "changements": changements, "signalements": signalements,
+            "provisoires": provisoires}

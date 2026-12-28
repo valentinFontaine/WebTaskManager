@@ -261,3 +261,9 @@
     padding: 3px 6px;
     font-size: 10px;
 }
+
+/* Reunion d'Outlook. */
+.task-card.task-card--reunion {
+    background: #f1f3f5;
+    border: 1px solid #adb5bd;
+}

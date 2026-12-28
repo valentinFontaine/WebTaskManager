@@ -44,6 +44,11 @@
                     <span class="icon">✅</span>
                     Valider le plan
                 </button>
+                <button id="relire-agenda-btn" class="btn btn-secondary">
+                    <span class="icon">📥</span>
+                    Relire Outlook
+                </button>
+                <span id="agenda-etat" role="status"></span>
                 <span id="plan-etat"></span>
                 <span id="valider-compte-rendu"></span>
                 <!-- Badge des retards de plan (echeances ratees) : voir
@@ -52,6 +57,17 @@
                 <span id="plan-retard-badge" class="plan-retard-badge"></span>
             </div>
         </header>
+
+        <!-- Changements d'Outlook pas encore vus : voir agenda-outlook.js. -->
+        <section id="agenda-bandeau" aria-label="Changements de l'agenda" hidden>
+            <div class="agenda-bandeau-ligne">
+                <span><strong id="agenda-bandeau-titre"></strong> : <span id="agenda-bandeau-resume"></span></span>
+                <button type="button" id="agenda-detail-btn" class="btn btn-secondary" aria-expanded="false" aria-controls="agenda-detail">Détail</button>
+                <button type="button" id="agenda-recalculer-btn" class="btn btn-primary">Recalculer</button>
+                <button type="button" id="agenda-ignorer-btn" class="btn btn-secondary">Ignorer</button>
+            </div>
+            <ul id="agenda-detail" hidden></ul>
+        </section>
 
         <div class="main-content">
             <!-- Colonne de gauche : Calendrier (70%) -->
@@ -199,6 +215,7 @@
     <script src="champ-projets.js"></script>
     <script src="task-card.js"></script>
     <script src="task-editor.js"></script>
+    <script src="agenda-outlook.js"></script>
     <script src="calendar-planner.js"></script>
     <script src="semaine-commun.js"></script>
     <script src="semaine-fond.js"></script>
