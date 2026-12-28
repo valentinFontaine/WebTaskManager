@@ -33,6 +33,7 @@ Remove-Item Env:TASKDATA -ErrorAction SilentlyContinue      # l'emporterait sur 
 Remove-Item Env:DEVELOPER_MODE -ErrorAction SilentlyContinue
 $env:TASKRC = 'C:/Users/irpaui/taskwarrior-prod/taskrc'
 $env:WTM_PORT = "$port"
+$env:WTM_AGENDA = '1'   # lecture automatique d'Outlook (AGENDA_PERIODE, config.py)
 
 $host.UI.RawUI.WindowTitle = "WebTaskManager PROD - $url"
 $python = Join-Path $dossierProd 'venv\Scripts\python.exe'
