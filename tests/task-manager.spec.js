@@ -441,20 +441,12 @@ test.describe('Parcours sur la base de dev', () => {
       await p.goto('/index.html');
       await expect(p.locator('#error-message')).toBeHidden();
 
-      // Le champ doit pointer vers une datalist qui existe reellement.
-      // Depuis le lot 1 il vit dans la barre nav, partagee par les trois pages.
-      const champ = p.locator('#tw-project');
-      const idListe = await champ.getAttribute('list');
-      expect(idListe, 'le champ projet doit referencer une datalist').toBeTruthy();
-      await expect(p.locator(`datalist#${idListe}`)).toHaveCount(1);
-
-      // Et un projet connu du seul backend doit y figurer.
-      const options = p.locator(`datalist#${idListe} option`);
-      await expect(options.first()).toBeAttached({ timeout: 10000 });
-      const valeurs = await options.evaluateAll(els => els.map(e => e.value));
-      expect(valeurs,
-        'la datalist doit refleter /api/projects, pas les seules taches affichees')
-        .toContain(FANTOME);
+      // Un projet connu du seul backend doit etre propose : la liste reflete
+      // /api/projects, pas les seules taches affichees. Recherche floue depuis
+      // le 2026-12-29 (tests/nav-filtre-projet.spec.js), datalist avant.
+      await p.locator('#tw-project').pressSequentially('sanstachevis');
+      await expect(p.locator('#tw-filter-bar .project-suggestion'))
+        .toHaveText([FANTOME], { timeout: 10000 });
 
       // Auto-verification : sans interception, le test ne prouverait rien.
       expect(stubs, '/api/projects aurait du etre intercepte').toBeGreaterThan(0);

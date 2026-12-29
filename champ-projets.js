@@ -18,7 +18,10 @@
  *   champ.definir(liste) // remplace la selection (sans onChange)
  *
  * `ChampProjets.completer({ champ, suggestions })` : meme recherche pour un
- * champ a UN projet, texte libre permis (editeur de tache, task-editor.js).
+ * champ a UN projet, texte libre permis (editeur de tache, task-editor.js ;
+ * filtre de la barre de nav, nav.js). Options : `onChoix(nom)`, appele quand
+ * une proposition est prise ; `parents: true`, un parent (« NPD ») vaut un
+ * projet existant et n'est donc pas remplace d'office.
  *
  * Classes generiques : .champ-projets-puce, .champ-projets-puce-retirer,
  * .champ-projets-suggestion, .champ-projets-suggestion--active
@@ -55,7 +58,7 @@
      * active d'office (Entree la prend), sauf si le texte est deja un projet
      * existant ; Echap ferme la liste et garde le texte tape.
      */
-    function completer({ champ, suggestions }) {
+    function completer({ champ, suggestions, onChoix, parents = false }) {
         let affichees = [];
         let active = -1;
         let requete = 0;
@@ -70,6 +73,7 @@
         function choisir(nom) {
             champ.value = nom;
             fermer();
+            if (onChoix) onChoix(nom);
         }
 
         function afficher() {
@@ -96,7 +100,9 @@
             if (id !== requete) return;
             const saisie = champ.value.trim();
             affichees = filtrer(projets.filter(p => p !== saisie), saisie);
-            active = affichees.length && !projets.includes(saisie) ? 0 : -1;
+            const connu = projets.includes(saisie)
+                || (parents && projets.some(p => p.startsWith(saisie + '.')));
+            active = affichees.length && !connu ? 0 : -1;
             afficher();
         });
         champ.addEventListener('blur', fermer);
@@ -108,7 +114,11 @@
                     ? Math.min(active + 1, affichees.length - 1)
                     : Math.max(active - 1, 0);
                 afficher();
-            } else if (e.key === 'Enter' && active >= 0) {
+            } else if (e.key === 'Enter') {
+                if (active < 0) {
+                    fermer(); // le texte tape est garde
+                    return;
+                }
                 e.preventDefault();
                 choisir(affichees[active]);
             } else if (e.key === 'Escape') {

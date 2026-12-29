@@ -50,7 +50,6 @@
 
     const STATE_KEY = 'tw-nav-state';
     const CTX_KEY   = 'tw-contexts';
-    const PROJ_KEY  = 'tw-projects';
     const COUNT_KEY = 'tw-count-text';
 
     // Au-dela, les boutons de contexte debordent : on passe en liste deroulante.
@@ -239,6 +238,21 @@
 .tw-filter-input:focus {
     outline: none; border-color: #3498db; background: rgba(255,255,255,0.18);
 }
+.tw-filter-projet { position: relative; }
+#tw-filter-bar .project-suggestions {
+    position: absolute; left: 0; top: 100%; z-index: 9998;
+    min-width: 100%; width: max-content; max-width: 90vw;
+    max-height: 260px; overflow-y: auto; box-sizing: border-box;
+    margin: 2px 0 0; padding: 0; list-style: none;
+    background: #fff; border: 1px solid #ddd; border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+}
+#tw-filter-bar .project-suggestions[hidden] { display: none; }
+#tw-filter-bar .project-suggestion {
+    padding: 8px 12px; cursor: pointer; font-size: 14px; color: #333;
+}
+#tw-filter-bar .project-suggestion:hover,
+#tw-filter-bar .project-suggestion--active { background: #e8f1fb; }
 .tw-ctx-select {
     padding: 3px 9px; border-radius: 4px; border: none; font-size: 14px;
     cursor: pointer; color: #fff; background: #27ae60;
@@ -265,7 +279,8 @@
     #tw-filter-bar {
         flex-wrap: wrap; padding: 5px 10px; gap: 4px;
     }
-    .tw-filter-input { width: 100%; }
+    .tw-filter-input { width: 100%; box-sizing: border-box; }
+    .tw-filter-projet { width: 100%; }
     .tw-bar-left  { flex-wrap: wrap; width: 100%; justify-content: flex-start; }
     .tw-bar-right { flex-wrap: wrap; width: 100%; justify-content: flex-end; }
     .tw-name-full  { display: none; }
@@ -319,9 +334,11 @@
     function buildFilterBar() {
         return (
             `<div class="tw-bar-left">` +
-                `<input type="text" id="tw-project" class="tw-filter-input" ` +
-                    `placeholder="Projet" list="tw-project-list" autocomplete="off">` +
-                `<datalist id="tw-project-list"></datalist>` +
+                `<div class="tw-filter-projet">` +
+                    `<input type="text" id="tw-project" class="tw-filter-input" ` +
+                        `placeholder="Projet" autocomplete="off">` +
+                    `<ul class="project-suggestions" hidden></ul>` +
+                `</div>` +
                 `<input type="text" id="tw-tags" class="tw-filter-input" ` +
                     `placeholder="Tags, separes par des virgules" autocomplete="off">` +
             `</div>` +
@@ -330,13 +347,6 @@
                 `<button id="tw-clear-filters" hidden>Tout effacer</button>` +
             `</div>`
         );
-    }
-
-    function remplirProjets(noms) {
-        const liste = document.getElementById('tw-project-list');
-        if (!liste) return;
-        liste.innerHTML = (noms || []).filter(Boolean)
-            .map(n => `<option value="${esc(n)}"></option>`).join('');
     }
 
     function buildBtnBar(state, contexts) {
@@ -568,8 +578,22 @@
             minuteries[cle] = setTimeout(
                 () => setState({ [cle]: valeur }, { clientOnly: true }), SAISIE_DELAI);
         }
-        document.getElementById('tw-project')
-            .addEventListener('input', e => saisie('project', e.target.value));
+        const champProjet = document.getElementById('tw-project');
+        champProjet.addEventListener('input', e => saisie('project', e.target.value));
+        // Recherche floue (champ-projets.js, charge ici si la page ne l'inclut
+        // pas). Un choix s'applique tout de suite, et annule la saisie en attente.
+        const completer = () => window.ChampProjets.completer({
+            champ: champProjet,
+            suggestions: document.querySelector('#tw-filter-bar .project-suggestions'),
+            parents: true,
+            onChoix: nom => {
+                clearTimeout(minuteries.project);
+                setState({ project: nom }, { clientOnly: true });
+            },
+        });
+        if (window.ChampProjets) completer();
+        else chargerScript('/champ-projets.js').then(completer)
+            .catch(() => {}); // sans lui, le filtre reste une saisie libre
         document.getElementById('tw-tags')
             .addEventListener('input', e => saisie('tags', e.target.value));
 
@@ -652,15 +676,9 @@
             }
         });
 
-        // Projets : peints depuis le cache de session, puis rafraichis. La
-        // promesse est exposee pour que les pages n'aient pas a redemander la
-        // meme liste -- `task _projects` est un sous-processus, pas un cache.
-        remplirProjets(ss(PROJ_KEY) || []);
-        window.twNav.projectsReady = fetchProjects().then(noms => {
-            ss(PROJ_KEY, noms);
-            remplirProjets(noms);
-            return noms;
-        });
+        // La promesse est exposee pour que les pages n'aient pas a redemander
+        // la meme liste -- `task _projects` est un sous-processus, pas un cache.
+        window.twNav.projectsReady = fetchProjects();
 
         initSync();
 
