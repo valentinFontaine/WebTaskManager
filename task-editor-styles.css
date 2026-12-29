@@ -81,8 +81,60 @@
 }
 
 /* Task editor specific styles */
+/* Au-dessus de la barre de nav (z-index 9999, nav.js). */
+.task-editor-modal {
+    z-index: 10000;
+}
+
 .task-editor-modal .modal-content {
     max-height: 80vh;
+    overflow-y: auto;
+}
+
+/* L'en-tete reste visible quand le formulaire defile : « Valider » est
+   toujours sous le doigt. Au-dessus des listes de suggestions (10). */
+.task-editor-modal .modal-header {
+    position: sticky;
+    top: 0;
+    z-index: 11;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: #fff;
+}
+
+.task-editor-entete-actions {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.task-editor-valider {
+    padding: 10px 18px;
+    border: none;
+    border-radius: 6px;
+    background: #2a6fc0;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.task-editor-valider:hover {
+    background: #225b9e;
+}
+
+.task-editor-erreur {
+    flex-basis: 100%;
+    margin: 0;
+    padding: 8px 12px;
+    border-left: 4px solid #c0392b;
+    background: #fdecea;
+    color: #8a1f14;
+    font-size: 14px;
+}
+
+.task-editor-erreur[hidden] {
+    display: none;
 }
 
 .task-editor-header {
@@ -129,7 +181,8 @@
 }
 
 /* Tags en puces avec suggestions */
-.tags-saisie {
+.tags-saisie,
+.project-saisie {
     position: relative;
 }
 
@@ -171,7 +224,8 @@
     padding: 0 4px;
 }
 
-.tag-suggestions {
+.tag-suggestions,
+.project-suggestions {
     position: absolute;
     left: 0;
     right: 0;
@@ -185,18 +239,27 @@
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
 }
 
-.tag-suggestions[hidden] {
+.project-suggestions {
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+.tag-suggestions[hidden],
+.project-suggestions[hidden] {
     display: none;
 }
 
-.tag-suggestion {
+.tag-suggestion,
+.project-suggestion {
     padding: 8px 12px;
     cursor: pointer;
     font-size: 14px;
 }
 
 .tag-suggestion:hover,
-.tag-suggestion--active {
+.tag-suggestion--active,
+.project-suggestion:hover,
+.project-suggestion--active {
     background: #e8f1fb;
 }
 
@@ -212,6 +275,21 @@
     .modal-content {
         margin: 10% auto;
         width: 95%;
+    }
+
+    /* Telephone : la modale colle au haut de l'ecran, sur toute la hauteur
+       reellement visible (dvh : sans la barre d'adresse). */
+    .task-editor-modal .modal-content {
+        margin: 0 auto;
+        width: 100%;
+        max-width: none;
+        max-height: 100vh;
+        max-height: 100dvh;
+        border-radius: 0 0 8px 8px;
+    }
+
+    .task-editor-modal .modal-header {
+        padding: 10px 14px;
     }
     
     .modal-actions {

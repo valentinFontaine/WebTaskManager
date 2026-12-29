@@ -17,6 +17,9 @@
  *   champ.selection()    // copie de la liste choisie
  *   champ.definir(liste) // remplace la selection (sans onChange)
  *
+ * `ChampProjets.completer({ champ, suggestions })` : meme recherche pour un
+ * champ a UN projet, texte libre permis (editeur de tache, task-editor.js).
+ *
  * Classes generiques : .champ-projets-puce, .champ-projets-puce-retirer,
  * .champ-projets-suggestion, .champ-projets-suggestion--active
  * (cf. champ-projets.css).
@@ -35,6 +38,84 @@
             pos++;
         }
         return true;
+    }
+
+    // Les correspondances contigues d'abord, sinon l'ordre de la liste.
+    function filtrer(projets, saisie) {
+        const q = saisie.trim().toLowerCase().replace(/\s+/g, '');
+        if (!q) return [];
+        const candidats = projets.filter(p => correspondFlou(p, q));
+        const contigus = candidats.filter(p => p.toLowerCase().includes(q));
+        const autres = candidats.filter(p => !p.toLowerCase().includes(q));
+        return contigus.concat(autres).slice(0, MAX_SUGGESTIONS);
+    }
+
+    /**
+     * Champ a un seul projet, texte libre permis. La premiere proposition est
+     * active d'office (Entree la prend), sauf si le texte est deja un projet
+     * existant ; Echap ferme la liste et garde le texte tape.
+     */
+    function completer({ champ, suggestions }) {
+        let affichees = [];
+        let active = -1;
+        let requete = 0;
+
+        function fermer() {
+            requete++;
+            affichees = [];
+            active = -1;
+            afficher();
+        }
+
+        function choisir(nom) {
+            champ.value = nom;
+            fermer();
+        }
+
+        function afficher() {
+            suggestions.innerHTML = '';
+            suggestions.hidden = affichees.length === 0;
+            affichees.forEach((nom, i) => {
+                const li = document.createElement('li');
+                li.className = 'project-suggestion';
+                if (i === active) li.classList.add('project-suggestion--active');
+                li.textContent = nom;
+                // mousedown + preventDefault : le champ garde le focus
+                li.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    choisir(nom);
+                });
+                suggestions.appendChild(li);
+            });
+        }
+
+        champ.addEventListener('input', async () => {
+            const id = ++requete;
+            // Relu a chaque frappe : nav.js garde la promesse, pas de nouvel appel.
+            const projets = (window.twNav && await window.twNav.projectsReady) || [];
+            if (id !== requete) return;
+            const saisie = champ.value.trim();
+            affichees = filtrer(projets.filter(p => p !== saisie), saisie);
+            active = affichees.length && !projets.includes(saisie) ? 0 : -1;
+            afficher();
+        });
+        champ.addEventListener('blur', fermer);
+        champ.addEventListener('keydown', (e) => {
+            if (!affichees.length) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                active = e.key === 'ArrowDown'
+                    ? Math.min(active + 1, affichees.length - 1)
+                    : Math.max(active - 1, 0);
+                afficher();
+            } else if (e.key === 'Enter' && active >= 0) {
+                e.preventDefault();
+                choisir(affichees[active]);
+            } else if (e.key === 'Escape') {
+                e.stopPropagation(); // sinon Echap ferme aussi la modale
+                fermer();
+            }
+        });
     }
 
     function creer(options) {
@@ -75,13 +156,7 @@
         }
 
         function calculerSuggestions(projets, saisie) {
-            const q = saisie.trim().toLowerCase().replace(/\s+/g, '');
-            if (!q) return [];
-            const candidats = projets.filter(p => !selection.includes(p) && correspondFlou(p, q));
-            // Les correspondances contigues d'abord, sinon l'ordre de la liste.
-            const contigus = candidats.filter(p => p.toLowerCase().includes(q));
-            const autres = candidats.filter(p => !p.toLowerCase().includes(q));
-            return contigus.concat(autres).slice(0, MAX_SUGGESTIONS);
+            return filtrer(projets.filter(p => !selection.includes(p)), saisie);
         }
 
         function afficherSuggestions() {
@@ -187,5 +262,5 @@
         };
     }
 
-    window.ChampProjets = { creer };
+    window.ChampProjets = { creer, completer };
 })();
