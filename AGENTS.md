@@ -230,7 +230,7 @@ Pour les retirer d'un `taskrc` existant, il suffit d'en effacer les lignes `uda.
 et `uda.proposed_scheduled.*` : aucune tâche ne portant ces attributs, il n'y a rien à
 migrer.
 Également nécessaires : `urgency.inherit=on`, `urgency.blocked/blocking.coefficient`,
-`urgency.user.tag.{committed,quick}=2`, contextes `pro`/`perso`.
+`urgency.user.tag.{committed,quick}.coefficient=2`, contextes `pro`/`perso`.
 Sans ces UDA, les requêtes de `twplanner.py` échouent ou renvoient des résultats faux.
 
 ### Routes : en parallèle, écritures une à une

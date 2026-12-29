@@ -46,8 +46,8 @@ Stratégie de planification `+delegation` → `+monitoring` : à concevoir (NOTE
 
 | Tag | Réglage |
 |---|---|
-| `+committed` | `urgency.user.tag.committed=2` — engagement pris auprès de quelqu'un |
-| `+quick` | `urgency.user.tag.quick=2` — tâche rapide, à expédier |
+| `+committed` | `urgency.user.tag.committed.coefficient=2` — engagement pris auprès de quelqu'un |
+| `+quick` | `urgency.user.tag.quick.coefficient=2` — tâche rapide, à expédier |
 
 ## Contextes `pro` / `perso`
 
