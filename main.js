@@ -124,15 +124,6 @@ class TaskWarriorUI {
             } else {
                 this.showError(tasksData.error || 'Failed to load tasks');
             }
-
-            // La liste des projets est demandee une seule fois par page, par la
-            // barre nav, qui en a besoin pour sa propre saisie semi-automatique.
-            // L'editeur de tache s'y branche plutot que de relancer
-            // `task _projects` a chaque rechargement de la liste.
-            if (this.taskCreator && window.twNav && window.twNav.projectsReady) {
-                window.twNav.projectsReady.then(
-                    noms => this.taskCreator.updateProjectSuggestions(noms));
-            }
         } catch (error) {
             // Toute exception etait etiquetee « Network error », ce qui a fait
             // passer une erreur de rendu pour une panne reseau. La trace est

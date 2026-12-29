@@ -148,6 +148,7 @@ class TaskEditor {
             'due-label': texts.dueDate,
             'scheduled-label': texts.scheduled,
             'save-button': texts.save,
+            'validate-button': texts.validate,
             'cancel-button': texts.cancel
         };
         
@@ -205,6 +206,7 @@ class TaskEditor {
                 dueDate: 'Date d\'échéance',
                 scheduled: 'Planifié',
                 save: 'Sauvegarder',
+                validate: 'Valider',
                 cancel: 'Annuler'
             };
         } else {
@@ -223,6 +225,7 @@ class TaskEditor {
                 dueDate: 'Due Date',
                 scheduled: 'Scheduled',
                 save: 'Save Changes',
+                validate: 'Save',
                 cancel: 'Cancel'
             };
         }
@@ -278,7 +281,16 @@ class TaskEditor {
             });
         }
         
+        // Bouton du haut : hors du <form>, et `form="..."` viserait la première
+        // modale de la page (les ids se répètent). requestSubmit garde la
+        // validation du champ obligatoire.
+        const validerBtn = this.modal.querySelector('.task-editor-valider');
+        if (validerBtn && form) {
+            validerBtn.addEventListener('click', () => form.requestSubmit());
+        }
+
         this.bindTagsEvents();
+        this.bindProjectEvents();
 
         // Échap pour fermer
         document.addEventListener('keydown', (e) => {
@@ -288,6 +300,30 @@ class TaskEditor {
         });
     }
     
+    /** Recherche floue des projets existants (champ-projets.js, chargé ici si la
+     * page ne l'inclut pas). Sans lui, le champ reste une saisie libre. */
+    bindProjectEvents() {
+        const champ = this.modal.querySelector('#task-editor-project');
+        const suggestions = this.modal.querySelector('.project-suggestions');
+        if (!champ || !suggestions) return;
+        const brancher = () => window.ChampProjets.completer({ champ, suggestions });
+        if (window.ChampProjets) {
+            brancher();
+            return;
+        }
+        const script = document.createElement('script');
+        script.src = 'champ-projets.js';
+        script.onload = brancher;
+        document.head.appendChild(script);
+    }
+
+    afficherErreur(message) {
+        const zone = this.modal.querySelector('.task-editor-erreur');
+        if (!zone) return;
+        zone.textContent = message || '';
+        zone.hidden = !message;
+    }
+
     // --- Tags en puces ---
 
     static normaliserTag(texte) {
@@ -533,6 +569,7 @@ class TaskEditor {
         const form = this.modal.querySelector('#task-editor-form');
         if (!form) return;
         
+        this.afficherErreur('');
         this.verrouillerAgenda(task); // avant les puces, qui en dependent
 
         // Champs de base
@@ -569,6 +606,7 @@ class TaskEditor {
     clearForm() {
         const form = this.modal.querySelector('#task-editor-form');
         if (form) form.reset();
+        this.afficherErreur('');
         this.verrouillerAgenda(null);
         this.tags = [];
         this.suggestionActive = -1;
@@ -634,6 +672,10 @@ class TaskEditor {
     }
     
     async saveTask(taskData, isEdit) {
+        // Un double appui ne doit pas créer deux tâches.
+        if (this.enregistrementEnCours) return;
+        this.enregistrementEnCours = true;
+        this.afficherErreur('');
         try {
             const taskDataForAPI = this.prepareTaskDataForAPI(taskData, isEdit);
             if (this.verrouAgenda) {
@@ -662,10 +704,15 @@ class TaskEditor {
                 if (taskDataForAPI.portee === 'toutes') Recurrence.signalerSerie();
                 this.hide();
             } else {
-                this.onSaveError(data.error || (isEdit ? 'Failed to update task' : 'Failed to add task'));
+                const message = data.error || (isEdit ? 'Failed to update task' : 'Failed to add task');
+                this.afficherErreur(message);
+                this.onSaveError(message);
             }
         } catch (error) {
+            this.afficherErreur('Network error: ' + error.message);
             this.onSaveError('Network error: ' + error.message);
+        } finally {
+            this.enregistrementEnCours = false;
         }
     }
     
@@ -828,26 +875,6 @@ class TaskEditor {
                 this.modal.remove();
             }
         }
-    }
-    
-    // Méthode pour mettre à jour les suggestions de projets
-    updateProjectSuggestions(projects = []) {
-        if (!this.options.showAllFields) return;
-        
-        const datalist = this.modal?.querySelector('#task-editor-project-options');
-        if (!datalist) return;
-        
-        // Vider les options existantes
-        datalist.innerHTML = '';
-        
-        // Ajouter les nouveaux projets
-        projects.forEach(project => {
-            if (project) {
-                const option = document.createElement('option');
-                option.value = project;
-                datalist.appendChild(option);
-            }
-        });
     }
 }
 

@@ -9,7 +9,11 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h3 id="task-editor-title"><slot name="title">Add Task</slot></h3>
-                <span class="close task-editor-close">&times;</span>
+                <div class="task-editor-entete-actions">
+                    <button type="button" class="task-editor-valider"><slot name="validate-button">Save</slot></button>
+                    <span class="close task-editor-close">&times;</span>
+                </div>
+                <p class="task-editor-erreur" role="alert" hidden></p>
             </div>
             <form id="task-editor-form">
                 <p class="task-editor-agenda" hidden>🔒 Réunion Outlook : la date, la durée et le titre se changent dans Outlook.</p>
@@ -28,10 +32,10 @@
                         </div>
                     </div>
                     
-                    <div class="form-group">
+                    <div class="form-group project-saisie">
                         <label for="task-editor-project"><slot name="project-label">Project</slot>:</label>
-                        <input type="text" id="task-editor-project" placeholder="Project name" list="task-editor-project-options">
-                        <datalist id="task-editor-project-options"></datalist>
+                        <input type="text" id="task-editor-project" placeholder="Project name" autocomplete="off">
+                        <ul class="project-suggestions" hidden></ul>
                     </div>
                 </div>
                 
