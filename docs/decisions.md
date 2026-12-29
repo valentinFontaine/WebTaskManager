@@ -85,7 +85,8 @@ seul les quatre cinquièmes.
 Retenu : routes en `def` (un fil chacune), écritures une à une (`@ecriture`), export sans héritage puis
 recalcul en Python (`urgences.py`). Règle mesurée sur le fork `3.5.0.6` : une tâche vaut
 `max(son urgence, celles des tâches ouvertes qu'elle bloque) + 0,01`. Sur une copie de la base réelle,
-mêmes valeurs et même ordre que Taskwarrior. **Non vérifié sur l'amont `3.5.0` du téléphone.**
+mêmes valeurs et même ordre que Taskwarrior. Vérifié aussi sur l'amont `3.5.0` du téléphone
+(504 tâches, même ordre).
 
 Mesuré sur la copie : `/api/tasks` 3,2 s → 0,8 s ; une autre requête pendant ce temps 2,9 s → 3 ms.
 
