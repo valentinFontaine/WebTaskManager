@@ -64,6 +64,8 @@ const Recurrence = (() => {
         const toutes = boite.querySelector('[value="toutes"]');
         toutes.textContent = textes.toutes;
         toutes.classList.toggle('portee-danger', action === 'delete');
+        // Échap ne ferme que la question, pas l'éditeur resté ouvert dessous.
+        boite.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.stopPropagation(); });
         document.body.append(boite);
         return new Promise((resolve) => {
             boite.addEventListener('close', () => {

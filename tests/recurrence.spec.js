@@ -105,6 +105,19 @@ test.describe('Occurrence récurrente : une seule ou toutes', () => {
     expect(vus.put).toEqual([]);
   });
 
+  test('modifier puis Échap : seule la question se ferme, la saisie reste', async ({ page }) => {
+    const vus = await ouvrir(page, OCCURRENCE);
+    await page.locator('.task-card .task-edit').click();
+    await page.fill('#task-editor-project', 'amis');
+    await page.click('#task-editor-save');
+    await expect(choix(page, 'annuler')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(question(page)).toHaveCount(0);
+    await expect(page.locator('#task-editor-project')).toBeVisible();
+    await expect(page.locator('#task-editor-project')).toHaveValue('amis');
+    expect(vus.put).toEqual([]);
+  });
+
   test('ne changer que la date : pas de question, cette occurrence seulement', async ({ page }) => {
     const vus = await ouvrir(page, OCCURRENCE);
     await page.locator('.task-card .task-edit').click();
