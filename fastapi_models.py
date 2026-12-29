@@ -2,7 +2,7 @@
 # Data validation models for FastAPI endpoints
 
 from pydantic import BaseModel
-from typing import List, Optional, Dict, Any
+from typing import Literal, List, Optional, Dict, Any
 
 
 class TaskBase(BaseModel):
@@ -36,6 +36,10 @@ class TaskCreate(BaseModel):
         from_attributes = True
 
 
+#: Une occurrence recurrente seule, ou toute sa serie (recurrence.js, test_recurrence.py).
+Portee = Literal['occurrence', 'toutes']
+
+
 class TaskModify(BaseModel):
     """Model for modifying existing tasks"""
     description: Optional[str] = None
@@ -47,6 +51,7 @@ class TaskModify(BaseModel):
     estTime: Optional[str] = None
     # UDA `state` : colonne du tableau Kanban. Une chaine vide efface l'etat.
     state: Optional[str] = None
+    portee: Portee = 'occurrence'
 
     class Config:
         from_attributes = True
