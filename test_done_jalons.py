@@ -28,7 +28,7 @@ def test_done_ne_ferme_pas_le_jalon_par_defaut():
 
     def faux(cmd):
         commandes.append(cmd)
-        if cmd == "task status:pending export":
+        if cmd == "task rc.urgency.inherit=off status:pending export":
             return ok(json.dumps([{"uuid": T, "tags": ["milestone"], "depends": [S1, S2]}]))
         return ok("Completed 1 task.")
 

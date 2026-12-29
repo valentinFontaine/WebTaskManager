@@ -223,20 +223,15 @@ for (const p of PAGES) {
 // ── graphe : rappel de GET /api/graphe apres enregistrement ─────────────────
 //
 // actualiser() (graphe.js) ne rappelle /api/graphe que si un projet est
-// selectionne (projetCourant(), lu depuis window.twNav.getState().project) --
-// sinon elle vide le svg et affiche un message, sans requete. On seme donc un
-// projet dans l'etat de nav AVANT le chargement de la page (localStorage,
-// cle 'tw-nav-state', lue par nav.js dans defaultState()/getState()), ce qui
-// declenche un premier appel au chargement -- puis on verifie qu'un second
+// choisi dans ses bulles -- sinon elle vide le svg et affiche un message, sans
+// requete. On seme donc un projet AVANT le chargement de la page (localStorage,
+// cle 'graphe-projets'), ce qui declenche un premier appel au chargement -- puis on verifie qu'un second
 // appel suit l'ajout de tache, distinct de tout appel du a 'tw-filter-change'
 // (la spec exige explicitement un ecouteur sur 'tw-task-added').
 test.describe('Add task (nav) sur graphe : rafraichissement', () => {
   test('apres enregistrement, GET /api/graphe est rappele', async ({ page }) => {
     await page.addInitScript(() => {
-      localStorage.setItem('tw-nav-state', JSON.stringify({
-        statuses: ['pending'], filter: '', context: '', priority: '',
-        project: 'ProjetTest', tags: '',
-      }));
+      localStorage.setItem('graphe-projets', JSON.stringify(['ProjetTest']));
     });
     const etat = await installerMocks(page);
 

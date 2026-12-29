@@ -5,6 +5,7 @@ A modern FastAPI server to interface with TaskWarrior commands
 """
 
 import asyncio
+import functools
 import subprocess
 import sys
 import json
@@ -13,6 +14,7 @@ import re
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from contextlib import asynccontextmanager
@@ -27,6 +29,7 @@ import plan_runner
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
 import wtm  # noqa: E402
 import agendas
+import console
 import import_csv
 import decoupage
 import objectifs
@@ -34,10 +37,11 @@ import outlook
 import vue_ensemble
 import revue
 import semaine
+import urgences
 from config import (
     DEVELOPER_MODE, DEBUG_FILE, TASK_TIMEOUT, KANBAN_COLUMNS,
     NOTIFICATION_TIMEOUT, CONTEXT_CACHE_TTL,
-    PORT, BASE_PROD, DOSSIER_PROD, FERMER_JALONS_AUTO,
+    HOTE, PORT, BASE_PROD, DOSSIER_PROD, FERMER_JALONS_AUTO,
     PLANIFICATEUR_CONFIG, PLANIFICATEUR_RACINE,
     AGENDA_AUTO, AGENDA_PERIODE,
 )
@@ -47,6 +51,26 @@ from fastapi_models import TaskBase, TaskCreate, TaskModify, ResponseModel, Comm
 # TW_WEB=1 signale aux hooks TaskWarrior qu'ils tournent dans un contexte web,
 # donc sans terminal : un hook bien ecrit s'abstient alors de demander une saisie.
 _TW_ENV = {**os.environ, 'TW_WEB': '1'}
+
+
+# L'heritage d'urgence coute 4 s sur 5 a l'export. Les ecrans qui trient par urgence le
+# recalculent (_deux_exports, urgences.py) ; les autres s'en passent.
+SANS_HERITAGE = 'task rc.urgency.inherit=off'
+TASK_LECTURE = f'{SANS_HERITAGE} rc.gc=off'
+
+# Les routes tournent en parallele, chacune dans son fil. Une ecriture est souvent une
+# sequence (`task add`, puis `+LATEST export`) : elles passent une a une.
+_verrou_ecriture = threading.RLock()
+
+
+def ecriture(route):
+    """Route qui ecrit dans la base : a poser sous `@app.post(...)` et semblables."""
+    @functools.wraps(route)
+    def sous_verrou(*args, **kwargs):
+        with _verrou_ecriture:
+            return route(*args, **kwargs)
+    sous_verrou.ecriture = True
+    return sous_verrou
 
 
 def log_command(command):
@@ -393,11 +417,11 @@ async def read_root():
 def empreinte_base():
     """L'empreinte de la base pending, ou None si elle n'a pas pu etre lue.
 
-    Appelle `run_task_command('task status:pending export')` : sous
+    Appelle `task status:pending export` par `run_task_command` : sous
     DEVELOPER_MODE, la sortie est du texte de log, pas du JSON -- ce n'est pas
     une erreur qui remonte, juste une empreinte qu'on ne sait pas prendre.
     """
-    resultat = run_task_command('task status:pending export')
+    resultat = run_task_command(f'{SANS_HERITAGE} status:pending export')
     if not resultat.success:
         return None
     try:
@@ -462,8 +486,12 @@ async def calculer_plan(request: Request):
         projets, horizon = perimetre_du_calcul(corps)
     except ValueError as erreur:
         return ResponseModel(success=False, error=str(erreur))
+    return await asyncio.to_thread(_lancer_calcul, projets, horizon)
+
+
+def _lancer_calcul(projets, horizon):
     if AGENDA_AUTO and plan_runner.etat()["statut"] not in _STATUTS_OCCUPES:
-        await asyncio.to_thread(passe_automatique)
+        passe_automatique()
     accepte, resultat = plan_runner.lancer(
         empreinte=empreinte_base(), projets=projets, horizon_detaille=horizon)
     if not accepte:
@@ -473,7 +501,8 @@ async def calculer_plan(request: Request):
 
 
 @app.post("/api/plan/valider")
-async def valider_plan():
+@ecriture
+def valider_plan():
     """Ecrit dans Taskwarrior exactement le plan affiche (`--appliquer`).
 
     Refuse (409) si : un calcul ou une validation est en cours ; aucun calcul
@@ -539,7 +568,7 @@ async def etat_plan():
 
 
 @app.get("/api/tasks/planned")
-async def get_planned_tasks():
+def get_planned_tasks():
     """Get all planned tasks (with scheduled date) in JSON format"""
     result = run_task_command('task scheduled.not: export')
     
@@ -629,8 +658,17 @@ def build_task_filter(statuses, filter_text='', context_expr=''):
     return ' '.join(morceaux)
 
 
+def _deux_exports(filtre):
+    """Les taches de `filtre`, et le graphe des taches ouvertes dont depend leur urgence
+    (`urgences.heriter`). Deux lectures, lancees ensemble."""
+    with ThreadPoolExecutor(1) as fil:
+        graphe = fil.submit(
+            run_task_command, f'{TASK_LECTURE} {urgences.FILTRE_OUVERTES} export')
+        return run_task_command(f'{SANS_HERITAGE} {filtre} export'), graphe.result()
+
+
 @app.get("/api/tasks")
-async def get_tasks(
+def get_tasks(
     status: str = "pending",
     context: str = "",
     filter_text: str = Query("", alias="filter"),
@@ -643,11 +681,14 @@ async def get_tasks(
     context_expr = get_context_filters().get(context.strip(), "") if context.strip() else ""
 
     filtre = build_task_filter(statuses, filter_text, context_expr)
-    result = run_task_command(f'task {filtre} export')
-    
+    result, graphe = _deux_exports(filtre)
+    if result.success and not graphe.success:
+        result = graphe
+
     if result.success:
         try:
             tasks_data = json.loads(result.stdout)
+            urgences.heriter(tasks_data, json.loads(graphe.stdout or '[]'))
             tasks_data = [t for t in tasks_data if not semaine.est_bloc(t)]
             # Sort tasks by urgency in descending order
             tasks_data.sort(key=lambda x: x.get('urgency', 0), reverse=True)
@@ -759,7 +800,7 @@ def construire_graphe(taches, projet):
 
 
 @app.get("/api/graphe")
-async def get_graphe(projet: List[str] = Query(...)):
+def get_graphe(projet: List[str] = Query(...)):
     """Graphe des dependances autour d'un ou plusieurs projets (et leurs
     sous-projets) : `projet` peut etre repete, on prend l'union.
 
@@ -770,7 +811,7 @@ async def get_graphe(projet: List[str] = Query(...)):
     if not projets:
         raise HTTPException(status_code=400, detail="Le parametre projet est requis")
 
-    result = run_task_command("task status:pending export")
+    result = run_task_command(f'{SANS_HERITAGE} status:pending export')
     if not result.success:
         raise HTTPException(status_code=502, detail=f"Erreur Taskwarrior : {result.stderr}")
 
@@ -803,7 +844,7 @@ def _existantes_pour_import():
 
 
 @app.post("/api/import/apercu")
-async def import_csv_apercu(requete: ImportCsvRequest):
+def import_csv_apercu(requete: ImportCsvRequest):
     """Analyse un CSV sans rien ecrire : renvoie taches, erreurs et graphe.
 
     N'appelle jamais `task import` -- seule la lecture de l'existant, via
@@ -841,7 +882,8 @@ async def import_csv_apercu(requete: ImportCsvRequest):
 
 
 @app.post("/api/import")
-async def import_csv_route(requete: ImportCsvRequest):
+@ecriture
+def import_csv_route(requete: ImportCsvRequest):
     """Importe un CSV : 400 sans ecriture si erreurs d'analyse, sinon UNE
     commande `task import` sur un fichier temporaire JSON."""
     existantes = _existantes_pour_import()
@@ -907,7 +949,7 @@ MODELE_IMPORT_CSV = (
 
 
 @app.get("/modele-import.csv")
-async def get_modele_import_csv():
+def get_modele_import_csv():
     return Response(content=MODELE_IMPORT_CSV, media_type="text/csv; charset=utf-8")
 
 
@@ -935,14 +977,14 @@ MANIFESTE_PWA = {
 
 
 @app.get("/manifest.webmanifest")
-async def get_manifeste_pwa():
+def get_manifeste_pwa():
     return Response(content=json.dumps(MANIFESTE_PWA, ensure_ascii=False),
                     media_type="application/manifest+json; charset=utf-8",
                     headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/projects")
-async def get_projects():
+def get_projects():
     """Get all unique projects from TaskWarrior, including completed tasks"""
     result = run_task_command('task _projects')
     
@@ -1008,7 +1050,7 @@ async def get_tags():
 
 
 @app.get("/api/contexts")
-async def get_contexts():
+def get_contexts():
     """Contextes definis, leurs filtres, et celui qui est actif."""
     filters = get_context_filters()
     # Les contextes composites (nom contenant ':') sont de la plomberie interne
@@ -1074,7 +1116,8 @@ def synchroniser():
         racine = os.path.dirname(os.path.abspath(__file__))
         cible_prod = _chemin_normalise(racine) == _chemin_normalise(DOSSIER_PROD)
         try:
-            res = wtm.synchro(_taskrc_servi(), cible_prod=cible_prod)
+            with _verrou_ecriture:
+                res = wtm.synchro(_taskrc_servi(), cible_prod=cible_prod)
         except wtm.WtmErreur as e:
             message = str(e)
             _memoriser_sync(False, message)
@@ -1152,11 +1195,12 @@ def _passer_agenda():
             f"« uda.{agendas.UDA}.type=string »."))
     lecture = outlook.lire()
     # La lecture dure plusieurs secondes : un calcul a pu commencer entre-temps.
-    _refuser_si_occupe()
-    taches = _exporter_json(f'{TASK_LECTURE} {agendas.FILTRE} export')
-    resultat = agendas.comparer(lecture, taches, _horodatage_tw())
-    if resultat["importer"]:
-        _importer_taches(resultat["importer"])
+    with _verrou_ecriture:
+        _refuser_si_occupe()
+        taches = _exporter_json(f'{TASK_LECTURE} {agendas.FILTRE} export')
+        resultat = agendas.comparer(lecture, taches, _horodatage_tw())
+        if resultat["importer"]:
+            _importer_taches(resultat["importer"])
     return resultat
 
 
@@ -1252,7 +1296,8 @@ async def get_kanban_columns():
 
 
 @app.post("/api/task/{task_id}/start")
-async def start_task(task_id: str):
+@ecriture
+def start_task(task_id: str):
     """Start a task"""
     result = run_task_command(f'task {task_id} start')
     return ResponseModel(
@@ -1262,7 +1307,8 @@ async def start_task(task_id: str):
 
 
 @app.post("/api/task/{task_id}/stop")
-async def stop_task(task_id: str):
+@ecriture
+def stop_task(task_id: str):
     """Stop a task"""
     result = run_task_command(f'task {task_id} stop')
     return ResponseModel(
@@ -1272,7 +1318,8 @@ async def stop_task(task_id: str):
 
 
 @app.post("/api/task/{task_id}/done")
-async def complete_task(task_id: str):
+@ecriture
+def complete_task(task_id: str):
     """Mark a task as done. Si FERMER_JALONS_AUTO (desactive par defaut), ferme
     ensuite les jalons dont c'etait la derniere dependance en attente
     (decoupage.jalons_a_fermer, en cascade)."""
@@ -1289,7 +1336,7 @@ async def complete_task(task_id: str):
 
     fermes = []
     if uuid_termine and FERMER_JALONS_AUTO:
-        export = run_task_command('task status:pending export')
+        export = run_task_command(f'{SANS_HERITAGE} status:pending export')
         try:
             pending = json.loads(export.stdout) if export.success else []
         except json.JSONDecodeError:
@@ -1307,7 +1354,8 @@ async def complete_task(task_id: str):
 
 
 @app.delete("/api/task/{task_id}/delete")
-async def delete_task(task_id: str):
+@ecriture
+def delete_task(task_id: str):
     """Delete a task"""
     if any(agendas.est_verrouillee(t) for t in _exporter(task_id)):
         refus = agendas.message_verrou(["la suppression"])
@@ -1320,7 +1368,8 @@ async def delete_task(task_id: str):
 
 
 @app.put("/api/task/{task_id}/modify")
-async def modify_task(task_id: str, task_data: TaskModify):
+@ecriture
+def modify_task(task_id: str, task_data: TaskModify):
     """Modify a task"""
     modifications = []
 
@@ -1439,7 +1488,8 @@ async def modify_task(task_id: str, task_data: TaskModify):
 
 
 @app.post("/api/task/add")
-async def add_task(task_data: TaskCreate):
+@ecriture
+def add_task(task_data: TaskCreate):
     """Add a new task"""
     if not task_data.description:
         raise HTTPException(status_code=400, detail="Description is required")
@@ -1521,7 +1571,8 @@ class TaskFiger(BaseModel):
 
 
 @app.post("/api/task/{task_id}/figer")
-async def figer_task(task_id: str, corps: TaskFiger):
+@ecriture
+def figer_task(task_id: str, corps: TaskFiger):
     """Fige une tache a l'instant ou son bloc propose est depose.
 
     Ecrit uniquement `+fixed` et `scheduled` en une seule commande, pour ne
@@ -1561,7 +1612,8 @@ class TaskDepends(BaseModel):
 
 
 @app.post("/api/task/{task_id:path}/depends")
-async def modify_depends(task_id: str, corps: TaskDepends):
+@ecriture
+def modify_depends(task_id: str, corps: TaskDepends):
     """Ajoute et/ou retire des dependances sur une tache, en une seule commande.
 
     {task_id} est la tache dependante (celle qui porte le champ depends).
@@ -1617,7 +1669,8 @@ def _exporter(filtre):
 
 
 @app.post("/api/task/{task_id}/split")
-async def split_task(task_id: str, corps: TaskSplit):
+@ecriture
+def split_task(task_id: str, corps: TaskSplit):
     """Decoupe une tache : elle devient un jalon (+milestone) qui depend de ses
     sous-taches (decoupage.py, contrat test_decoupage.py).
 
@@ -1744,7 +1797,7 @@ def _importer_taches(taches):
 
 
 @app.get("/api/goals")
-async def lister_objectifs(context: str = ""):
+def lister_objectifs(context: str = ""):
     """Objectifs en attente, avec statut et prochaine tache. Une fiche illisible
     est isolee dans `illisibles`. Un seul export des taches en attente sert aux
     objectifs (+goal) et aux candidates de la prochaine tache.
@@ -1753,12 +1806,12 @@ async def lister_objectifs(context: str = ""):
     du contexte sont gardes. Ce filtre est une expression Taskwarrior arbitraire,
     confiee a un second export plutot que reinterpretee ici. Statut et prochaine
     tache restent calcules sur tout le sous-arbre. Contexte inconnu : ignore."""
-    taches = _exporter_json('task status:pending export')
+    taches = _exporter_en_attente()
     context_expr = get_context_filters().get(context.strip(), "") if context.strip() else ""
     dans_contexte = None
     if context_expr:
         dans_contexte = {t.get("uuid") for t in _exporter_json(
-            f'task "({context_expr})" +goal status:pending export')}
+            f'{SANS_HERITAGE} "({context_expr})" +goal status:pending export')}
 
     goals, illisibles = [], []
     for t in taches:
@@ -1780,13 +1833,23 @@ async def lister_objectifs(context: str = ""):
 
 def _exporter_json(commande):
     """Liste de taches d'un `task ... export` ; 502 si l'appel echoue ou si la sortie est illisible."""
-    result = run_task_command(commande)
+    return _lire_export(run_task_command(commande))
+
+
+def _lire_export(result):
     if not result.success:
         raise HTTPException(status_code=502, detail=f"Erreur Taskwarrior : {result.stderr}")
     try:
         return json.loads(result.stdout) if result.stdout.strip() else []
     except json.JSONDecodeError:
         raise HTTPException(status_code=502, detail="Export Taskwarrior illisible")
+
+
+def _exporter_en_attente():
+    """Les taches en attente, avec l'urgence que leur donne Taskwarrior."""
+    taches, ouvertes = map(_lire_export, _deux_exports('status:pending'))
+    urgences.heriter(taches, ouvertes)
+    return taches
 
 
 def _ajouter_statuts(goals, en_attente):
@@ -1819,12 +1882,14 @@ def _ajouter_statuts(goals, en_attente):
 
 
 @app.post("/api/goals")
-async def creer_objectif(corps: FicheObjectif):
+@ecriture
+def creer_objectif(corps: FicheObjectif):
     return _importer_objectif(None, corps)
 
 
 @app.put("/api/goals/{goal_id}")
-async def modifier_objectif(goal_id: str, corps: FicheObjectif):
+@ecriture
+def modifier_objectif(goal_id: str, corps: FicheObjectif):
     if not _est_uuid_canonique(goal_id):
         raise HTTPException(status_code=400, detail="Identifiant d'objectif invalide")
     exporte = _exporter(goal_id)
@@ -1860,7 +1925,7 @@ def _bloc_existant(bloc_id):
 
 
 @app.get("/api/semaine")
-async def lire_semaine():
+def lire_semaine():
     """Blocs de la semaine type et fiches d'objectif (sans statut), en une commande."""
     donnees = semaine.lire_semaine(_exporter_json(f'task {semaine.FILTRE} export'))
     donnees["modele"] = [] if donnees["blocs"] else semaine.modele(
@@ -1869,17 +1934,20 @@ async def lire_semaine():
 
 
 @app.post("/api/blocs")
-async def creer_bloc(corps: FicheBloc):
+@ecriture
+def creer_bloc(corps: FicheBloc):
     return _importer_bloc(None, corps)
 
 
 @app.put("/api/blocs/{bloc_id}")
-async def modifier_bloc(bloc_id: str, corps: FicheBloc):
+@ecriture
+def modifier_bloc(bloc_id: str, corps: FicheBloc):
     return _importer_bloc(_bloc_existant(bloc_id), corps)
 
 
 @app.delete("/api/blocs/{bloc_id}")
-async def supprimer_bloc(bloc_id: str):
+@ecriture
+def supprimer_bloc(bloc_id: str):
     _bloc_existant(bloc_id)
     resultat = run_task_command(f'task rc.confirmation=off {bloc_id} delete')
     if not resultat.success:
@@ -1890,8 +1958,6 @@ async def supprimer_bloc(bloc_id: str):
 # ----- Vue d'ensemble -------------------------------------------------------
 
 DUREE_ESSAI_MAX = 3650  # jours
-# L'heritage d'urgence coute 4 s sur 5 a l'export, et cet ecran ne lit pas l'urgence.
-TASK_LECTURE = 'task rc.gc=off rc.urgency.inherit=off'
 
 
 def tags_qui():
@@ -1952,7 +2018,7 @@ def _revue_programmee(en_attente):
 def lire_revue():
     """Etat de la revue hebdomadaire. Lecture seule, hors contexte."""
     maintenant = datetime.now().astimezone()
-    en_attente = _exporter_json('task status:pending export')
+    en_attente = _exporter_en_attente()
     # `end.after` est strict, d'ou la seconde retiree.
     depuis = (maintenant.astimezone(timezone.utc)
               - timedelta(days=revue.JOURS_FAITES, seconds=1)).strftime('%Y%m%dT%H%M%SZ')
@@ -1962,9 +2028,10 @@ def lire_revue():
 
 
 @app.post("/api/revue/clore")
+@ecriture
 def clore_revue():
     """Solde toutes les revues echues, si plus rien n'est en retard ni a trier."""
-    etat = revue.etat(_exporter_json('task status:pending export'), [],
+    etat = revue.etat(_exporter_json(f'{SANS_HERITAGE} status:pending export'), [],
                       datetime.now().astimezone())
     if not etat["revues"]:
         raise HTTPException(status_code=409, detail="Aucune revue à clore")
@@ -1988,9 +2055,10 @@ def clore_revue():
 
 
 @app.post("/api/revue/programmer")
+@ecriture
 def programmer_revue():
     """Cree la revue recurrente du lundi, une seule fois."""
-    if _revue_programmee(_exporter_json('task status:pending export')):
+    if _revue_programmee(_exporter_json(f'{SANS_HERITAGE} status:pending export')):
         raise HTTPException(status_code=409, detail="La revue est déjà programmée")
     resultat = run_task_command('task add "Revue hebdo" +review recur:weekly due:monday')
     if not resultat.success:
@@ -2020,4 +2088,5 @@ async def read_static_files(filename: str):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=PORT)
+    with console.sans_quickedit():
+        uvicorn.run(app, host=HOTE, port=PORT)

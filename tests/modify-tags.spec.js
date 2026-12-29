@@ -45,7 +45,6 @@
  */
 const { test, expect } = require('@playwright/test');
 
-const DELAI_SAISIE_NAV = 150; // cf. SAISIE_DELAI dans nav.js
 
 const UUID_TACHE = 'aaaa1111-0000-0000-0000-000000000001';
 
@@ -132,11 +131,10 @@ async function preparerEnregistrement(page) {
   return requetes;
 }
 
-/** Tape dans le filtre projet de nav.js et attend l'anti-rebond. */
+/** Projets choisis dans l'ecran graphe (bulles), retenus d'une visite a l'autre. */
 async function choisirProjet(page, nom) {
-  const champ = page.locator('#tw-project');
-  await champ.fill(nom);
-  await page.waitForTimeout(DELAI_SAISIE_NAV + 100);
+  await page.addInitScript(
+    n => localStorage.setItem('graphe-projets', JSON.stringify([n])), nom);
 }
 
 test.describe('TaskEditor -- ne retire pas un tag qu\'il n\'affiche pas (S4)', () => {
@@ -150,8 +148,8 @@ test.describe('TaskEditor -- ne retire pas un tag qu\'il n\'affiche pas (S4)', (
     await preparerTaches(page, [tacheAvecFigeEtAutreTag(UUID_TACHE)]);
     const requetes = await preparerEnregistrement(page);
 
-    await page.goto('/graphe.html');
     await choisirProjet(page, 'NPD.Orion');
+    await page.goto('/graphe.html');
 
     await expect(page.locator(selecteurNoeud(UUID_TACHE))).toBeVisible();
 

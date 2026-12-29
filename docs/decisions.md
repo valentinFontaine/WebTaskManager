@@ -75,3 +75,21 @@ gagne ; Termux survit à la veille profonde forcée. Outillage : `serveur-synchr
 ### Reste à faire
 
 - faire tourner `seed-staging.sh` sur le téléphone : le clone de staging n'existe pas encore
+
+### 2026-12-29 — Serveur réactif : routes en parallèle, urgence héritée recalculée
+
+Le problème : chaque `task export` prend plusieurs secondes sur la base réelle, et les routes `async def`
+bloquaient tout le serveur pendant ce temps. L'héritage d'urgence (`urgency.inherit=on`) en coûte à lui
+seul les quatre cinquièmes.
+
+Retenu : routes en `def` (un fil chacune), écritures une à une (`@ecriture`), export sans héritage puis
+recalcul en Python (`urgences.py`). Règle mesurée sur le fork `3.5.0.6` : une tâche vaut
+`max(son urgence, celles des tâches ouvertes qu'elle bloque) + 0,01`. Sur une copie de la base réelle,
+mêmes valeurs et même ordre que Taskwarrior. **Non vérifié sur l'amont `3.5.0` du téléphone.**
+
+Mesuré sur la copie : `/api/tasks` 3,2 s → 0,8 s ; une autre requête pendant ce temps 2,9 s → 3 ms.
+
+Écarté : couper l'héritage sans le recalculer (l'ordre des tâches changerait).
+
+Le même jour, `python main_fastapi.py` coupe QuickEdit dans sa console (`console.py`) : un clic dans la
+fenêtre y suspend l'affichage, et avec lui le serveur. C'est la cause probable, non prouvée, d'un gel.

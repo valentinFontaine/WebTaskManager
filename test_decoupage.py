@@ -378,7 +378,7 @@ class TestClotureViaDone:
 
         def faux(cmd):
             commandes.append(cmd)
-            if cmd == "task status:pending export":
+            if cmd == "task rc.urgency.inherit=off status:pending export":
                 return ok(json.dumps([{"uuid": T, "tags": ["milestone"], "depends": [S1, S2]}]))
             return ok("Completed 1 task.")
 
@@ -396,7 +396,7 @@ class TestClotureViaDone:
             commandes.append(cmd)
             if cmd == "task 1 _uuids":
                 return ok(S2 + "\n")
-            if cmd == "task status:pending export":
+            if cmd == "task rc.urgency.inherit=off status:pending export":
                 return ok(json.dumps([{"uuid": T, "tags": ["milestone"], "depends": [S2]}]))
             return ok("Completed 1 task.")
 

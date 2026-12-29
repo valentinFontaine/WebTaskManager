@@ -56,6 +56,8 @@ porter de nouvelles fonctionnalités.
 - **Serveur de prod du PC** : worktree `../WebTaskManager-prod` (branche `prod`, son propre venv), lancé par
   `Webtaskmanager-prod.ps1` sur **:1875**. Mise à jour : `git merge master` dans ce worktree, puis
   redémarrage. Le dev se lance par `lancer-dev.ps1` (:8000, `taskwarrior-dev`).
+- **Adresse d'écoute** : `python main_fastapi.py` n'écoute que `127.0.0.1` (`WTM_HOTE` pour changer) ; le
+  serveur n'a pas de mot de passe. Le téléphone passe la sienne à uvicorn (`deploy.sh`).
 - **Verrou** (`verifier_isolation_prod`, `main_fastapi.py`) : le backend refuse de démarrer sur
   `taskwarrior-prod` depuis tout autre dossier que `WebTaskManager-prod`. Port et chemins : `WTM_PORT`,
   `WTM_BASE_PROD`, `WTM_DOSSIER_PROD` (`config.py`).
@@ -199,7 +201,7 @@ Tout passe par `run_task_command()` (`main_fastapi.py`), qui appelle
 | Commande | Appelée depuis |
 |---|---|
 | `task version` | contrôle de démarrage |
-| `task status:pending export` | `GET /api/tasks` |
+| `task rc.urgency.inherit=off <filtre> export` et, en même temps, le même export des tâches ouvertes | `GET /api/tasks`, `/api/goals`, `/api/revue` (`_deux_exports`) : l'urgence héritée est recalculée par `urgences.py`, 4 fois plus vite que Taskwarrior |
 | `task scheduled.not: export` | `GET /api/tasks/planned` |
 | `task export` filtré (en attente, terminées, contexte), lecture seule | `GET /api/vue-ensemble` (`vue_ensemble.py`) |
 | `task _projects` | `GET /api/projects` |
@@ -230,6 +232,12 @@ migrer.
 Également nécessaires : `urgency.inherit=on`, `urgency.blocked/blocking.coefficient`,
 `urgency.user.tag.{committed,quick}=2`, contextes `pro`/`perso`.
 Sans ces UDA, les requêtes de `twplanner.py` échouent ou renvoient des résultats faux.
+
+### Routes : en parallèle, écritures une à une
+
+Une route qui appelle `task` se déclare en `def`, jamais en `async def` : un appel bloquant dans une route
+`async` fige tout le serveur. Une route qui écrit porte en plus `@ecriture`, sous `@app.post(...)`.
+`test_serveur_reactif.py` le vérifie.
 
 ### Points de fragilité vérifiés
 

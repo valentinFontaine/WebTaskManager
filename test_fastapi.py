@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 from fastapi.testclient import TestClient
 import main_fastapi
+import urgences
 from main_fastapi import app, run_task_command, text_field_gaps
 from config import TASK_TIMEOUT
 from fastapi_models import TaskBase, TaskCreate, TaskModify, ResponseModel, CommandResult
@@ -595,7 +596,8 @@ class TestIntegration:
             CommandResult(success=True, stdout="Task created", stderr="", returncode=0),
             CommandResult(success=True, stdout='[{"id": 1, "description": "Test workflow", "status": "pending"}]', stderr="", returncode=0),
             
-            # Get tasks
+            # Get tasks (la liste, et le graphe pour l'urgence)
+            CommandResult(success=True, stdout='[{"id": 1, "description": "Test workflow", "status": "pending"}]', stderr="", returncode=0),
             CommandResult(success=True, stdout='[{"id": 1, "description": "Test workflow", "status": "pending"}]', stderr="", returncode=0),
             
             # Modify task
@@ -880,6 +882,14 @@ class TestFiltrageDesTaches:
     def _export_vide():
         return CommandResult(success=True, stdout="[]", stderr="", returncode=0)
 
+    @staticmethod
+    def _commande(mock_command):
+        """L'export des taches demandees ; celui du graphe part en meme temps."""
+        exports = [c.args[0] for c in mock_command.call_args_list
+                   if c.args[0].endswith(' export') and urgences.FILTRE_OUVERTES not in c.args[0]]
+        assert len(exports) == 1, exports
+        return exports[0]
+
     @patch('main_fastapi.run_task_command')
     def test_par_defaut_les_taches_en_cours(self, mock_command):
         """Non-regression : sans parametre, le comportement d'avant est conserve."""
@@ -887,7 +897,7 @@ class TestFiltrageDesTaches:
 
         client.get("/api/tasks")
 
-        commande = mock_command.call_args_list[0][0][0]
+        commande = self._commande(mock_command)
         assert 'status:pending' in commande
         assert ' or ' not in commande
 
@@ -897,7 +907,7 @@ class TestFiltrageDesTaches:
 
         client.get("/api/tasks?status=pending,completed")
 
-        commande = mock_command.call_args_list[0][0][0]
+        commande = self._commande(mock_command)
         assert '"(status:pending or status:completed)"' in commande
 
     @patch('main_fastapi.run_task_command')
@@ -907,9 +917,9 @@ class TestFiltrageDesTaches:
 
         client.get("/api/tasks?status=pending,waiting")
 
-        commande = mock_command.call_args_list[0][0][0]
-        assert 'task "(' in commande
-        assert 'task (' not in commande
+        commande = self._commande(mock_command)
+        assert ' "(' in commande
+        assert ' (' not in commande
 
     @patch('main_fastapi.run_task_command')
     def test_un_statut_inconnu_retombe_sur_pending(self, mock_command):
@@ -918,7 +928,7 @@ class TestFiltrageDesTaches:
 
         client.get("/api/tasks?status=nimportequoi")
 
-        commande = mock_command.call_args_list[0][0][0]
+        commande = self._commande(mock_command)
         assert 'status:pending' in commande
 
     @patch('main_fastapi.run_task_command')
@@ -928,11 +938,12 @@ class TestFiltrageDesTaches:
             CommandResult(success=True, stdout="context.pro.read=+pro\n",
                           stderr="", returncode=0),
             self._export_vide(),
+            self._export_vide(),      # graphe des taches ouvertes
         ]
 
         client.get("/api/tasks?context=pro")
 
-        commande = mock_command.call_args_list[-1][0][0]
+        commande = self._commande(mock_command)
         assert '"(+pro)"' in commande
         assert 'rc.context' not in commande
 
@@ -942,11 +953,12 @@ class TestFiltrageDesTaches:
             CommandResult(success=True, stdout="context.pro.read=+pro\n",
                           stderr="", returncode=0),
             self._export_vide(),
+            self._export_vide(),      # graphe des taches ouvertes
         ]
 
         client.get("/api/tasks?context=inexistant")
 
-        commande = mock_command.call_args_list[-1][0][0]
+        commande = self._commande(mock_command)
         assert '()' not in commande
 
     @patch('main_fastapi.run_task_command')
@@ -956,7 +968,7 @@ class TestFiltrageDesTaches:
 
         client.get('/api/tasks?filter=" %26%26 rm -rf ; echo')
 
-        commande = mock_command.call_args_list[0][0][0]
+        commande = self._commande(mock_command)
         # Le terme recherche est le contenu entre guillemets qui suit le prefixe.
         terme = commande.split('description.contains:')[1].split('"')[0]
         for interdit in ('"', '&', ';', '|', '$', '`'):
@@ -972,11 +984,12 @@ class TestFiltrageDesTaches:
             CommandResult(success=True, stdout="uda.estTime.type=duration\n",
                           stderr="", returncode=0),
             self._export_vide(),
+            self._export_vide(),      # graphe des taches ouvertes
         ]
 
         client.get("/api/tasks?status=recurring")
 
-        commande = mock_command.call_args_list[-1][0][0]
+        commande = self._commande(mock_command)
         assert '+RECURRING' in commande
 
     @patch('main_fastapi.run_task_command')
@@ -986,11 +999,12 @@ class TestFiltrageDesTaches:
             CommandResult(success=True, stdout="recurrence.field=r\n",
                           stderr="", returncode=0),
             self._export_vide(),
+            self._export_vide(),      # graphe des taches ouvertes
         ]
 
         client.get("/api/tasks?status=recurring")
 
-        commande = mock_command.call_args_list[-1][0][0]
+        commande = self._commande(mock_command)
         assert 'r.any:' in commande
 
 

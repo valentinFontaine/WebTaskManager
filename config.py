@@ -90,6 +90,10 @@ PLAN_TIMEOUT = 600
 #: du PC tourne sur 1875, port que playwright.config.js refuse de viser.
 PORT = int(os.environ.get('WTM_PORT', '8000'))
 
+#: Adresse d'ecoute de `python main_fastapi.py` : ce PC seulement, le serveur n'a pas de
+#: mot de passe. Le telephone passe la sienne a uvicorn (deploy.sh).
+HOTE = os.environ.get('WTM_HOTE', '127.0.0.1')
+
 #: La vraie base, synchronisee par Syncthing (AGENTS.md, §2).
 BASE_PROD = os.environ.get('WTM_BASE_PROD', 'C:/Users/irpaui/taskwarrior-prod')
 

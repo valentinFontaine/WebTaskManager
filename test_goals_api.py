@@ -2,7 +2,8 @@
 """
 Contrat des routes Objectifs (docs/objectifs.md, objectifs.py).
 
-- GET  /api/goals         : objectifs en attente : UN `task status:pending export`,
+- GET  /api/goals         : objectifs en attente : UN export des `status:pending`, plus
+  celui du graphe dont depend leur urgence (test_serveur_reactif.py),
   dont on garde les `+goal` ; le reste sert a la prochaine tache.
   Une annotation illisible ne fait pas tomber la liste : la tache part dans
   `illisibles` avec son erreur. Chaque objectif porte `statut`, calcule par
@@ -27,8 +28,12 @@ from fastapi.testclient import TestClient
 
 from main_fastapi import app
 from fastapi_models import CommandResult
+import urgences
 
 client = TestClient(app)
+
+EN_ATTENTE = "task rc.urgency.inherit=off status:pending export"
+GRAPHE = f"task rc.urgency.inherit=off rc.gc=off {urgences.FILTRE_OUVERTES} export"
 
 G = "99999999-9999-4999-8999-999999999999"
 HORODATAGE = re.compile(r"^\d{8}T\d{6}Z$")
@@ -92,7 +97,7 @@ class FauxTaskwarrior:
             return ko("import refuse") if self.echec_import else ok("Imported 1 task.")
         m = re.fullmatch(r"task (.+) export", cmd)
         if m:
-            filtre = m.group(1)
+            filtre = re.sub(r"rc\.\S+ ", "", m.group(1))
             # relecture apres import : ce qui vient d'etre importe l'emporte
             for lot in reversed(self.importes):
                 for t in lot:
@@ -114,7 +119,7 @@ class TestLister:
         with patch("main_fastapi.run_task_command", side_effect=faux):
             r = client.get("/api/goals")
         assert r.status_code == 200, r.text
-        assert faux.commandes[0] == "task status:pending export"
+        assert sorted(faux.commandes[:2]) == sorted([EN_ATTENTE, GRAPHE])
         corps = r.json()
         assert corps["illisibles"] == []
         assert len(corps["goals"]) == 1
@@ -322,7 +327,8 @@ class TestStatut:
         # Grec debute le 01/01 a 00:00 UTC, Orientation le 04/01 : on part du 01/01 - 1 s.
         r, commandes = self.lister([frequence(), tache_objectif()])
         assert r.status_code == 200, r.text
-        assert commandes == ["task status:pending export", TERMINEES]
+        assert sorted(commandes[:2]) == sorted([EN_ATTENTE, GRAPHE])
+        assert commandes[2:] == [TERMINEES]
 
     def test_statut_calcule_sur_les_terminees(self):
         faites = [terminee("e%07d-eeee-4eee-8eee-eeeeeeeeeeee" % i, "20270110T080000Z")
@@ -353,7 +359,7 @@ class TestStatut:
                                project="Perso"))
         r, commandes = self.lister([l, reste, ailleurs], faites)
         assert r.status_code == 200, r.text
-        assert len(commandes) == 2, "un seul export des terminees, partage par les objectifs"
+        assert len(commandes) == 3, "un seul export des terminees, partage par les objectifs"
         g = r.json()["goals"][0]
         assert g["statut"]["statut"] == "non_calcule"
         assert g["taches"] == {"terminees": 2, "restantes": 1}
@@ -391,7 +397,7 @@ class TestProchaine:
                 patch("main_fastapi._horodatage_tw", return_value=MAINTENANT):
             r = client.get("/api/goals")
         assert r.status_code == 200, r.text
-        assert [c for c in faux.commandes if "pending" in c] == ["task status:pending export"]
+        assert [c for c in faux.commandes if "pending" in c] == [EN_ATTENTE]
         goals = r.json()["goals"]
         assert len(goals) == 1, "seules les taches +goal sont des objectifs"
         p = goals[0]["prochaine"]
@@ -431,9 +437,9 @@ class TestContexte:
 
         def faux(cmd):
             commandes.append(cmd)
-            if cmd == "task status:pending export":
+            if cmd == EN_ATTENTE:
                 return ok(json.dumps(en_attente))
-            if cmd.startswith("task status:completed"):
+            if cmd.startswith("task status:completed") or cmd == GRAPHE:
                 return ok("[]")
             if cmd.endswith(" export") and "+goal" in cmd:
                 return ok(json.dumps([t for t in en_attente
@@ -491,7 +497,7 @@ class TestContexte:
         pro = livrable(uuid=PRO, description="SRMix US", tags=["goal", "pro"])
 
         def faux(cmd):
-            if cmd == "task status:pending export":
+            if cmd == EN_ATTENTE:
                 return ok(json.dumps([pro, a_faire]))
             if "+goal" in cmd:
                 return ok(json.dumps([pro]))
