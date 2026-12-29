@@ -206,8 +206,8 @@ Tout passe par `run_task_command()` (`main_fastapi.py`), qui appelle
 | `task export` filtré (en attente, terminées, contexte), lecture seule | `GET /api/vue-ensemble` (`vue_ensemble.py`) |
 | `task _projects` | `GET /api/projects` |
 | `task <id> start\|stop\|done` | endpoints d'action |
-| `task rc.confirmation=off <id> delete` | `DELETE /api/task/{id}/delete` |
-| `task rc.confirmation=off <id> modify …` | `PUT /api/task/{id}/modify` |
+| `task rc.confirmation=off rc.recurrence.confirmation=no\|yes <id> delete` | `DELETE /api/task/{id}/delete?portee=occurrence\|toutes` |
+| `task rc.confirmation=off rc.recurrence.confirmation=no\|yes <id> modify …` | `PUT /api/task/{id}/modify`, champ `portee` : `occurrence` (défaut) ou `toutes` ; une date ne va jamais à toute la série |
 | `task add "<desc>" …` puis `task +LATEST export` | `POST /api/task/add` |
 | `task +review status:recurring export`, `task rc.confirmation=off <uuid> done`, `task add "Revue hebdo" +review recur:weekly due:monday` | `GET /api/revue`, `POST /api/revue/clore`, `POST /api/revue/programmer` (`revue.py`) |
 | `task "((+goal status:pending) or (+timeblock status:waiting))" export`, `task import <fichier UTF-8>`, `task rc.confirmation=off <uuid> delete` | `GET /api/semaine`, `POST /api/blocs`, `PUT\|DELETE /api/blocs/{uuid}` (`semaine.py`) |
@@ -240,6 +240,11 @@ Une route qui appelle `task` se déclare en `def`, jamais en `async def` : un ap
 `test_serveur_reactif.py` le vérifie.
 
 ### Points de fragilité vérifiés
+
+- **Taskwarrior pose des questions que `rc.confirmation=off` n'éteint pas** (tâche récurrente :
+  « toutes les occurrences ? »). Le 2026-12-29, une suppression a ainsi bloqué toutes les écritures
+  de la prod. Tout appel à `task` ferme donc l'entrée standard (`task` prend alors « non »), et le
+  délai dépassé arrête tout l'arbre de processus. L'écran pose la question avant (`recurrence.js`).
 
 - `shell=True` passe par **cmd.exe sur Windows**, pas bash. Ça fonctionne parce que les
   descriptions sont entourées de guillemets **doubles** (`main_fastapi.py`, fonction `add_task()`).

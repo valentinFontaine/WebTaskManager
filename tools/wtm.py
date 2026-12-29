@@ -49,7 +49,9 @@ def executer_task(taskrc, args, entree=None):
     env = dict(os.environ)
     env['TASKRC'] = taskrc
     env.pop('TASKDATA', None)
-    fini = subprocess.run(['task', *args], env=env, input=entree,
+    # Entree jamais heritee : `task` attendrait une reponse que personne ne donnera (et,
+    # sous le serveur MCP, lirait le flux du protocole). Fermee, il prend « non ».
+    fini = subprocess.run(['task', *args], env=env, input=entree or '',
                           capture_output=True, text=True, encoding='utf-8',
                           shell=False)
     return fini.returncode, fini.stdout, fini.stderr

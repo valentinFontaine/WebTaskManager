@@ -639,6 +639,11 @@ class TaskEditor {
             if (this.verrouAgenda) {
                 ['description', 'estTime', 'scheduled'].forEach(c => delete taskDataForAPI[c]);
             }
+            if (isEdit && this.currentTask && this.currentTask.parent) {
+                const portee = await this.choisirPortee(taskDataForAPI);
+                if (!portee) return; // annule : la saisie reste ouverte
+                taskDataForAPI.portee = portee;
+            }
             const endpoint = isEdit ? `/api/task/${taskData.uuid}/modify` : '/api/task/add';
             const method = isEdit ? 'PUT' : 'POST';
             
@@ -654,6 +659,7 @@ class TaskEditor {
             
             if (data.success) {
                 this.onSaveSuccess(data.task, isEdit);
+                if (taskDataForAPI.portee === 'toutes') Recurrence.signalerSerie();
                 this.hide();
             } else {
                 this.onSaveError(data.error || (isEdit ? 'Failed to update task' : 'Failed to add task'));
@@ -663,6 +669,26 @@ class TaskEditor {
         }
     }
     
+    /**
+     * Portee d'une modification d'occurrence recurrente ; null si l'utilisateur annule.
+     * Une date ne vaut que pour l'occurrence : sans autre changement, pas de question.
+     * « Toutes » retire de `donnees` les champs communs inchanges, pour ne pas ecraser ce
+     * qu'une autre occurrence aurait de different.
+     */
+    async choisirPortee(donnees) {
+        const avant = this.currentTask;
+        const tags = (liste) => [...(liste || [])].sort().join(',');
+        const communs = ['description', 'project', 'priority', 'estTime', 'tags']
+            .filter((c) => c in donnees);
+        const inchanges = communs.filter((c) => (c === 'tags'
+            ? tags(donnees.tags) === tags(avant.tags)
+            : (donnees[c] || '') === (avant[c] || '')));
+        if (inchanges.length === communs.length) return 'occurrence';
+        const portee = await Recurrence.demanderPortee('modify', avant);
+        if (portee === 'toutes') inchanges.forEach((c) => delete donnees[c]);
+        return portee;
+    }
+
     prepareTaskDataForAPI(taskData, isEdit) {
         const preparedData = {
             description: taskData.description,

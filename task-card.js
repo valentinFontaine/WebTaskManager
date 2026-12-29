@@ -17,7 +17,7 @@ class TaskActionHandler {
         this.showNotification = options.showNotification || (() => {});
     }
 
-    async performTaskAction(taskUuid, action) {
+    async performTaskAction(taskUuid, action, portee = null) {
         const actionMap = {
             'start': 'POST',
             'stop': 'POST',
@@ -26,7 +26,7 @@ class TaskActionHandler {
         };
 
         const method = actionMap[action];
-        const endpoint = action === 'delete' ? `/api/task/${taskUuid}/delete` : `/api/task/${taskUuid}/${action}`;
+        const endpoint = action === 'delete' ? `/api/task/${taskUuid}/delete${portee ? `?portee=${portee}` : ''}` : `/api/task/${taskUuid}/${action}`;
 
         try {
             const response = await fetch(endpoint, { method });
@@ -41,6 +41,7 @@ class TaskActionHandler {
                     // Si pas de tâche retournée, on déclenche une recharge complète
                     this.onTaskUpdate(null);
                 }
+                if (portee === 'toutes') Recurrence.signalerSerie();
                 this.showNotification(`Task ${action} successful`, 'success');
             } else {
                 this.showNotification(data.message || `Failed to ${action} task`, 'error');
@@ -52,7 +53,12 @@ class TaskActionHandler {
     
 
     
-    confirmDelete(taskUuid) {
+    async confirmDelete(taskUuid, task = null) {
+        if (task && task.parent) {
+            const portee = await Recurrence.demanderPortee('delete', task);
+            if (portee) await this.performTaskAction(taskUuid, 'delete', portee);
+            return;
+        }
         if (confirm('Are you sure you want to delete this task?')) {
             this.performTaskAction(taskUuid, 'delete');
         }
@@ -369,7 +375,9 @@ class TaskCardManager {
                     
                     if (taskUuid && action) {
                         if (action === 'delete') {
-                            this.actionHandler.confirmDelete(taskUuid);
+                            const card = button.closest('.task-card');
+                            this.actionHandler.confirmDelete(
+                                taskUuid, card ? JSON.parse(card.dataset.taskData) : null);
                         } else if (action === 'edit') {
                             // Pour l'édition, il faut récupérer les données de la tâche
                             const card = button.closest('.task-card');

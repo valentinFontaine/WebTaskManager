@@ -61,6 +61,9 @@ class TaskWarriorUI {
             else this.loadTasks();
         });
 
+        // recurrence.js : d'autres occurrences que celle affichee ont change.
+        document.addEventListener('tw-serie-changee', () => this.loadTasks());
+
         // nav.js : le bouton + de la barre ouvre l'editeur. preventDefault()
         // empeche nav.js d'ouvrir en plus son propre editeur generique.
         document.addEventListener('tw-open-add', (event) => {

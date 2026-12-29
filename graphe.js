@@ -663,6 +663,9 @@
               + dependantes.join(', ') + '.'
             : '';
         zone.hidden = dependantes.length === 0;
+        elt('graphe-suppression-toutes').hidden = !noeud.recurrente;
+        elt('graphe-suppression-confirmer').textContent = noeud.recurrente
+            ? 'Cette occurrence seulement' : 'Oui, supprimer définitivement';
         modaleSuppression().hidden = false;
         elt('graphe-suppression-annuler').focus();
     }
@@ -672,13 +675,14 @@
         modaleSuppression().hidden = true;
     }
 
-    async function confirmerSuppression() {
+    async function confirmerSuppression(portee) {
         const uuid = uuidASupprimer;
         if (!uuid) return;
         const description = (noeudsCourants.get(uuid) || {}).description || uuid;
         fermerSuppression();
         try {
-            const r = await fetch('/api/task/' + encodeURIComponent(uuid) + '/delete', { method: 'DELETE' });
+            const r = await fetch('/api/task/' + encodeURIComponent(uuid) + '/delete'
+                + (portee === 'toutes' ? '?portee=toutes' : ''), { method: 'DELETE' });
             const d = await r.json().catch(() => null);
             // La route renvoie 200 meme en cas d'echec Taskwarrior :
             // seul `success` fait foi.
@@ -1215,7 +1219,8 @@
             if (e.target === modaleDecoupage()) fermerDecoupage();
         });
         elt('graphe-suppression-annuler').addEventListener('click', fermerSuppression);
-        elt('graphe-suppression-confirmer').addEventListener('click', confirmerSuppression);
+        elt('graphe-suppression-confirmer').addEventListener('click', () => confirmerSuppression('occurrence'));
+        elt('graphe-suppression-toutes').addEventListener('click', () => confirmerSuppression('toutes'));
         // Clic sur le fond assombri = annuler.
         modaleSuppression().addEventListener('click', (e) => {
             if (e.target === modaleSuppression()) fermerSuppression();

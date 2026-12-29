@@ -6,6 +6,7 @@ A modern FastAPI server to interface with TaskWarrior commands
 
 import asyncio
 import functools
+import signal
 import subprocess
 import sys
 import json
@@ -45,7 +46,8 @@ from config import (
     PLANIFICATEUR_CONFIG, PLANIFICATEUR_RACINE,
     AGENDA_AUTO, AGENDA_PERIODE,
 )
-from fastapi_models import TaskBase, TaskCreate, TaskModify, ResponseModel, CommandResult
+from fastapi_models import (
+    TaskBase, TaskCreate, TaskModify, ResponseModel, CommandResult, Portee)
 
 
 # TW_WEB=1 signale aux hooks TaskWarrior qu'ils tournent dans un contexte web,
@@ -123,6 +125,43 @@ def erreur_taskwarrior(stderr):
     return '\n'.join(lignes) or 'Taskwarrior a refuse la modification.'
 
 
+def _tuer_arbre(processus):
+    """Arrete la commande et ses enfants. Tuer cmd.exe seul laisserait `task` tourner."""
+    if os.name == 'nt':
+        subprocess.run(['taskkill', '/T', '/F', '/PID', str(processus.pid)],
+                       capture_output=True, stdin=subprocess.DEVNULL)
+    else:
+        try:
+            os.killpg(processus.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+def _lancer(command):
+    """Lance la commande ; leve TimeoutExpired apres TASK_TIMEOUT, une fois tout arrete.
+
+    L'entree est fermee : a une question sans reponse, Taskwarrior prend « non ». Ouverte,
+    il attendait pour toujours, verrou d'ecriture garde (test_recurrence.py)."""
+    processus = subprocess.Popen(
+        argv_for_task_exe(command), shell=True, stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        # L'encodage est impose : TaskWarrior ecrit de l'UTF-8, alors que `text=True`
+        # seul decoderait avec l'encodage local (cp1252 sous Windows) et rendrait les
+        # accents en mojibake -- "Tache" accentuee ressortait en "TA^che".
+        encoding='utf-8', errors='replace',
+        env=_TW_ENV, start_new_session=os.name != 'nt')
+    try:
+        stdout, stderr = processus.communicate(timeout=TASK_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        _tuer_arbre(processus)
+        try:
+            processus.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        raise
+    return subprocess.CompletedProcess(command, processus.returncode, stdout, stderr)
+
+
 def run_task_command(command):
     """Execute a TaskWarrior command and return the result"""
     try:
@@ -143,14 +182,7 @@ def run_task_command(command):
             )
         
         # Normal execution when not in developer mode
-        # L'encodage est impose : TaskWarrior ecrit de l'UTF-8, alors que `text=True`
-        # seul decoderait avec l'encodage local (cp1252 sous Windows) et rendrait les
-        # accents en mojibake -- "Tache" accentuee ressortait en "TA^che".
-        result = subprocess.run(
-            argv_for_task_exe(command), shell=True, capture_output=True,
-            encoding='utf-8', errors='replace',
-            env=_TW_ENV, timeout=TASK_TIMEOUT
-        )
+        result = _lancer(command)
         return CommandResult(
             success=result.returncode == 0,
             stdout=result.stdout,
@@ -780,6 +812,7 @@ def construire_graphe(taches, projet):
             "fige": "fixed" in tags,
             "dans_projet": uuid in uuids_projet,
             "reunion": bool(t.get("agendaId")),
+            "recurrente": bool(t.get("parent")),
         })
     noeuds.sort(key=lambda n: ((n["project"] or "").lower(), (n["description"] or "").lower()))
 
@@ -1353,14 +1386,20 @@ def complete_task(task_id: str):
     )
 
 
+def _sans_question(portee='occurrence'):
+    """Debut d'une ecriture dont on connait deja la reponse a « toutes les occurrences ? »."""
+    return ('task rc.confirmation=off rc.recurrence.confirmation='
+            + ('yes' if portee == 'toutes' else 'no'))
+
+
 @app.delete("/api/task/{task_id}/delete")
 @ecriture
-def delete_task(task_id: str):
-    """Delete a task"""
+def delete_task(task_id: str, portee: Portee = 'occurrence'):
+    """Delete a task. `portee=toutes` supprime la serie et arrete la recurrence."""
     if any(agendas.est_verrouillee(t) for t in _exporter(task_id)):
         refus = agendas.message_verrou(["la suppression"])
         return ResponseModel(success=False, message=refus, error=refus)
-    result = run_task_command(f'task rc.confirmation=off {task_id} delete')
+    result = run_task_command(f'{_sans_question(portee)} {task_id} delete')
     return ResponseModel(
         success=result.success,
         message=result.stdout if result.success else result.stderr
@@ -1370,8 +1409,9 @@ def delete_task(task_id: str):
 @app.put("/api/task/{task_id}/modify")
 @ecriture
 def modify_task(task_id: str, task_data: TaskModify):
-    """Modify a task"""
+    """Modify a task. `portee: toutes` etend la modification a la serie, dates exceptees."""
     modifications = []
+    dates = []
 
     if task_data.tags is not None:
         verifier_tags(task_data.tags)
@@ -1406,15 +1446,15 @@ def modify_task(task_id: str, task_data: TaskModify):
 
     if task_data.due is not None:
         if task_data.due:
-            modifications.append(f'due:"{task_data.due}"')
+            dates.append(f'due:"{task_data.due}"')
         else:
-            modifications.append('due:')
+            dates.append('due:')
 
     if task_data.scheduled is not None:
         if task_data.scheduled:
-            modifications.append(f'scheduled:"{task_data.scheduled}"')
+            dates.append(f'scheduled:"{task_data.scheduled}"')
         else:
-            modifications.append('scheduled:')
+            dates.append('scheduled:')
 
     if task_data.priority is not None:
         if task_data.priority:
@@ -1436,9 +1476,20 @@ def modify_task(task_id: str, task_data: TaskModify):
         # Une chaine vide efface l'UDA, comme pour project et priority.
         modifications.append(f'state:{task_data.state}' if task_data.state else 'state:')
 
-    if modifications:
-        mod_string = ' '.join(modifications)
-        result = run_task_command(f'task rc.confirmation=off {task_id} modify {mod_string}')
+    if modifications or dates:
+        if task_data.portee == 'toutes' and modifications:
+            # Etendue a la serie, une date mettrait toutes les occurrences au meme jour :
+            # elle ne va qu'a celle-ci. En premier : refusee, elle ne laisse rien a moitie fait.
+            lots = [('occurrence', dates), ('toutes', modifications)]
+        else:
+            lots = [('occurrence', modifications + dates)]
+        for portee, morceaux in lots:
+            if not morceaux:
+                continue
+            result = run_task_command(
+                f'{_sans_question(portee)} {task_id} modify {" ".join(morceaux)}')
+            if not result.success:
+                break
         
         if result.success:
             # Export the modified task to get complete data
